@@ -1,1 +1,0 @@
-export const API_BASE = 'http://30.201.212.95:3001'; 

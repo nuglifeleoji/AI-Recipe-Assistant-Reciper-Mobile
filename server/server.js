@@ -583,6 +583,10 @@ app.get("/getUserStats", authMiddleware, async (req, res) => {
   try {
     console.log('获取用户统计数据，用户ID:', req.userId);
     
+    // 先查询所有记录看看日期格式
+    const allRecords = await FoodRecord.find({ userId: req.userId });
+    console.log('用户所有记录:', allRecords.map(r => ({ date: r.date, dishName: r.dishName })));
+    
     // 获取最近7天的记录
     const dailyRecords = await FoodRecord.aggregate([
       { $match: { userId: req.userId } },

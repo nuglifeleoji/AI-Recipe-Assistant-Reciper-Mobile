@@ -114,7 +114,7 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   logoutButton: {
     position: 'absolute',
-    top: 50,
+    top: 20,
     right: 20,
     zIndex: 1000,
     width: 40,

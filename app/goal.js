@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
-import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { BarChart, LineChart } from 'react-native-chart-kit';
 
 const screenWidth = Dimensions.get('window').width - 40;
@@ -13,6 +13,16 @@ export default function GoalScreen(props) {
   const [overGoal, setOverGoal] = useState(false);
   const [todayCalories, setTodayCalories] = useState(1800);
   const [todayStats, setTodayStats] = useState({ protein: 80, fat: 40, carbs: 200 });
+  
+  // 动画值
+  const carbScale = useRef(new Animated.Value(1)).current;
+  const fatScale = useRef(new Animated.Value(1)).current;
+  const proteinScale = useRef(new Animated.Value(1)).current;
+  
+  // 位置动画值
+  const carbPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const fatPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const proteinPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [weekStats, setWeekStats] = useState({ protein: 500, fat: 250, carbs: 1400, calories: 14000 });
   const [targetIntake, setTargetIntake] = useState({ protein: 120, fat: 60, carbs: 300, targetCalories: 2200 });
   const [favorites, setFavorites] = useState(['番茄炒蛋', '水煮鱼', '牛肉面']);
@@ -64,6 +74,168 @@ export default function GoalScreen(props) {
     return colors[idx % colors.length];
   }
 
+  function getBallScale(current, target) {
+    const ratio = target > 0 ? current / target : 0;
+    return Math.max(0.6, Math.min(1.4, 0.8 + ratio * 0.6));
+  }
+
+  // 更新小球动画
+  useEffect(() => {
+    const carbTargetScale = getBallScale(todayStats.carbs, targetIntake.carbs);
+    const fatTargetScale = getBallScale(todayStats.fat, targetIntake.fat);
+    const proteinTargetScale = getBallScale(todayStats.protein, targetIntake.protein);
+
+    // 缩放动画
+    Animated.parallel([
+      Animated.spring(carbScale, {
+        toValue: carbTargetScale,
+        useNativeDriver: true,
+        tension: 100,
+        friction: 8,
+      }),
+      Animated.spring(fatScale, {
+        toValue: fatTargetScale,
+        useNativeDriver: true,
+        tension: 100,
+        friction: 8,
+      }),
+      Animated.spring(proteinScale, {
+        toValue: proteinTargetScale,
+        useNativeDriver: true,
+        tension: 100,
+        friction: 8,
+      }),
+    ]).start();
+
+    // 撞击感反馈
+    if (todayStats.carbs > 0 || todayStats.fat > 0 || todayStats.protein > 0) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [todayStats, targetIntake]);
+
+  // 小球运动动画
+  useEffect(() => {
+    let animationId;
+    let lastCollisionTime = 0;
+    
+    // 初始位置分开设置 - 更分散
+    const initialPositions = {
+      carb: { x: -8, y: -8 },
+      fat: { x: 8, y: -8 },
+      protein: { x: 0, y: 8 }
+    };
+    
+    let lastPositions = { ...initialPositions };
+    
+    // 设置初始位置
+    carbPosition.setValue(initialPositions.carb);
+    fatPosition.setValue(initialPositions.fat);
+    proteinPosition.setValue(initialPositions.protein);
+    
+    const animate = () => {
+      // 更新小球位置 - 运动更慢，范围更小
+      const newPositions = {
+        carb: {
+          x: lastPositions.carb.x + (Math.random() - 0.5) * 0.3, // 进一步减小运动幅度
+          y: lastPositions.carb.y + (Math.random() - 0.5) * 0.3
+        },
+        fat: {
+          x: lastPositions.fat.x + (Math.random() - 0.5) * 0.3,
+          y: lastPositions.fat.y + (Math.random() - 0.5) * 0.3
+        },
+        protein: {
+          x: lastPositions.protein.x + (Math.random() - 0.5) * 0.3,
+          y: lastPositions.protein.y + (Math.random() - 0.5) * 0.3
+        }
+      };
+
+      // 边界检测 - 缩小范围
+      const clampPosition = (pos) => ({
+        x: Math.max(-12, Math.min(12, pos.x)),
+        y: Math.max(-12, Math.min(12, pos.y))
+      });
+
+      // 碰撞检测 - 更严格的检测
+      const checkCollision = (pos1, pos2) => {
+        const distance = Math.sqrt((pos1.x - pos2.x) ** 2 + (pos1.y - pos2.y) ** 2);
+        return distance < 40; // 增加碰撞距离，确保分离
+      };
+
+      // 应用边界限制
+      let finalPositions = {
+        carb: clampPosition(newPositions.carb),
+        fat: clampPosition(newPositions.fat),
+        protein: clampPosition(newPositions.protein)
+      };
+
+      // 碰撞检测和反弹
+      let collisionDetected = false;
+      const currentTime = Date.now();
+      
+      if (checkCollision(finalPositions.carb, finalPositions.fat)) {
+        collisionDetected = true;
+        // 反弹逻辑 - 强制分离到更远距离
+        const midX = (finalPositions.carb.x + finalPositions.fat.x) / 2;
+        const midY = (finalPositions.carb.y + finalPositions.fat.y) / 2;
+        finalPositions.carb = { x: midX - 25, y: midY - 25 };
+        finalPositions.fat = { x: midX + 25, y: midY + 25 };
+      }
+      
+      if (checkCollision(finalPositions.carb, finalPositions.protein)) {
+        collisionDetected = true;
+        const midX = (finalPositions.carb.x + finalPositions.protein.x) / 2;
+        const midY = (finalPositions.carb.y + finalPositions.protein.y) / 2;
+        finalPositions.carb = { x: midX - 25, y: midY - 25 };
+        finalPositions.protein = { x: midX + 25, y: midY + 25 };
+      }
+      
+      if (checkCollision(finalPositions.fat, finalPositions.protein)) {
+        collisionDetected = true;
+        const midX = (finalPositions.fat.x + finalPositions.protein.x) / 2;
+        const midY = (finalPositions.fat.y + finalPositions.protein.y) / 2;
+        finalPositions.fat = { x: midX - 25, y: midY - 25 };
+        finalPositions.protein = { x: midX + 25, y: midY + 25 };
+      }
+
+      // 应用新位置 - 更慢的动画
+      Animated.parallel([
+        Animated.timing(carbPosition, {
+          toValue: finalPositions.carb,
+          duration: 300, // 增加动画时长
+          useNativeDriver: true,
+        }),
+        Animated.timing(fatPosition, {
+          toValue: finalPositions.fat,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(proteinPosition, {
+          toValue: finalPositions.protein,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+      ]).start();
+
+      // 碰撞击打感 - 限制频率
+      if (collisionDetected && currentTime - lastCollisionTime > 1000) { // 1秒内只能触发一次
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        lastCollisionTime = currentTime;
+      }
+
+      lastPositions = finalPositions;
+      animationId = requestAnimationFrame(animate);
+    };
+
+    // 降低动画帧率
+    const intervalId = setInterval(animate, 100); // 每100ms更新一次，而不是60fps
+
+    return () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+    };
+  }, []);
+
   function handleGoalSave() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }
@@ -111,7 +283,7 @@ export default function GoalScreen(props) {
               <Text style={styles.aiBtnText}>
                 {aiGoalLoading ? '生成中...' : '生成AI目标'}
               </Text>
-            </TouchableOpacity>
+        </TouchableOpacity>
             <Text style={styles.grayText}>根据最新画像信息生成</Text>
           </View>
           
@@ -120,16 +292,16 @@ export default function GoalScreen(props) {
               <Text style={styles.infoAlert}>{infoAlert}</Text>
             </View>
           ) : null}
-        </View>
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>AI推荐每日摄入量</Text>
-          {aiGoalLoading ? (
+        {aiGoalLoading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator color="#4299E1" size="large" />
               <Text style={styles.loadingText}>AI正在为您计算最佳摄入量...</Text>
             </View>
-          ) : aiGoal ? (
+        ) : aiGoal ? (
             <View style={styles.nutritionGrid}>
               <View style={styles.nutritionItem}>
                 <Text style={styles.nutritionLabel}>热量</Text>
@@ -155,20 +327,20 @@ export default function GoalScreen(props) {
           ) : (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>请完善个人信息后保存，AI会自动生成每日摄入量</Text>
-            </View>
+          </View>
           )}
-        </View>
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>热量目标设置</Text>
           <View style={styles.goalInputContainer}>
             <Text style={styles.goalLabel}>每日热量目标：</Text>
-            <TextInput
+        <TextInput
               style={styles.goalInput}
-              keyboardType="numeric"
-              value={calorieGoal}
-              onChangeText={setCalorieGoal}
-              placeholder="kcal"
+          keyboardType="numeric"
+          value={calorieGoal}
+          onChangeText={setCalorieGoal}
+          placeholder="kcal"
               placeholderTextColor="#A0AEC0"
             />
             <TouchableOpacity 
@@ -176,52 +348,87 @@ export default function GoalScreen(props) {
               onPress={handleGoalSave}
               activeOpacity={0.8}
             >
-              <Text style={styles.saveBtnText}>保存</Text>
-            </TouchableOpacity>
+          <Text style={styles.saveBtnText}>保存</Text>
+        </TouchableOpacity>
           </View>
           {calorieGoal && (
             <Text style={styles.grayText}>用于超标提醒和智能推荐</Text>
           )}
-        </View>
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>今日热量摄入</Text>
-          <View style={styles.progressContainer}>
-            <View style={styles.progressBarBg}>
-              <View 
-                style={[
-                  styles.progressBar, 
-                  { 
-                    width: calorieGoal ? Math.min(100, todayCalories / calorieGoal * 100) + '%' : todayCalories + 'px', 
-                    backgroundColor: overGoal ? '#F687B3' : '#48BB78' 
-                  }
-                ]} 
-              />
-              <Text style={styles.progressText}>{todayCalories} kcal</Text>
-              {calorieGoal && (
-                <Text style={styles.progressTextRight}>目标 {calorieGoal} kcal</Text>
-              )}
+          <View style={styles.nutritionCard}>
+            <View style={styles.calorieCircle}>
+              <Text style={styles.calorieText}>{todayCalories}</Text>
+              <Text style={styles.calorieUnit}>kcal</Text>
             </View>
-            {overGoal && (
-              <View style={styles.overGoalAlert}>
-                <Text style={styles.overGoalText}>⚠️ 超标！</Text>
-              </View>
-            )}
+            <View style={styles.macroBalls}>
+              <Animated.View style={[
+                styles.macroBall, 
+                styles.carbBall, 
+                { 
+                  transform: [
+                    { scale: carbScale },
+                    { translateX: carbPosition.x },
+                    { translateY: carbPosition.y }
+                  ] 
+                }
+              ]}>
+                <Text style={styles.ballText}>{todayStats.carbs}g</Text>
+              </Animated.View>
+              <Animated.View style={[
+                styles.macroBall, 
+                styles.fatBall, 
+                { 
+                  transform: [
+                    { scale: fatScale },
+                    { translateX: fatPosition.x },
+                    { translateY: fatPosition.y }
+                  ] 
+                }
+              ]}>
+                <Text style={styles.ballText}>{todayStats.fat}g</Text>
+              </Animated.View>
+              <Animated.View style={[
+                styles.macroBall, 
+                styles.proteinBall, 
+                { 
+                  transform: [
+                    { scale: proteinScale },
+                    { translateX: proteinPosition.x },
+                    { translateY: proteinPosition.y }
+                  ] 
+                }
+              ]}>
+                <Text style={styles.ballText}>{todayStats.protein}g</Text>
+              </Animated.View>
+            </View>
           </View>
-          <View style={styles.todayStats}>
-            <Text style={styles.statsText}>
-              蛋白质：<Text style={styles.proteinText}>{todayStats.protein}g</Text>，
-              脂肪：<Text style={styles.fatText}>{todayStats.fat}g</Text>，
-              碳水：<Text style={styles.carbsText}>{todayStats.carbs}g</Text>
-            </Text>
+          <View style={styles.legend}>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.carbDot]} />
+              <Text style={styles.legendText}>碳水</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.fatDot]} />
+              <Text style={styles.legendText}>脂肪</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.proteinDot]} />
+              <Text style={styles.legendText}>蛋白质</Text>
+            </View>
           </View>
+          {calorieGoal && (
+            <Text style={styles.targetText}>目标 {calorieGoal} kcal</Text>
+          )}
         </View>
 
-        {favorites.length > 0 && (
+      {favorites.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>猜你喜欢</Text>
             <View style={styles.favoritesContainer}>
-              {favorites.map((name, idx) => (
+            {favorites.map((name, idx) => (
                 <View 
                   key={name} 
                   style={[
@@ -231,31 +438,31 @@ export default function GoalScreen(props) {
                 >
                   <Text style={styles.favoriteText}>{name}</Text>
                 </View>
-              ))}
-            </View>
+            ))}
           </View>
-        )}
+        </View>
+      )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>添加饮食记录</Text>
           <View style={styles.inputContainer}>
-            <TextInput
+          <TextInput
               style={styles.recordInput}
-              value={dishName}
-              onChangeText={setDishName}
-              placeholder="请输入菜品名，如：番茄炒蛋"
+            value={dishName}
+            onChangeText={setDishName}
+            placeholder="请输入菜品名，如：番茄炒蛋"
               placeholderTextColor="#A0AEC0"
-              editable={!loading}
-            />
+            editable={!loading}
+          />
             <TouchableOpacity 
               style={[styles.autoBtn, (!dishName || loading) && styles.autoBtnDisabled]} 
               onPress={handleAutoComplete} 
               disabled={!dishName || loading}
               activeOpacity={0.8}
             >
-              <Text style={styles.autoBtnText}>自动补全</Text>
-            </TouchableOpacity>
-          </View>
+            <Text style={styles.autoBtnText}>自动补全</Text>
+          </TouchableOpacity>
+        </View>
           
           {error && (
             <View style={styles.errorContainer}>
@@ -263,8 +470,8 @@ export default function GoalScreen(props) {
             </View>
           )}
           
-          {autoInfo && (
-            <View style={styles.autoInfoBox}>
+        {autoInfo && (
+          <View style={styles.autoInfoBox}>
               <View style={styles.autoInfoRow}>
                 <Text style={styles.autoInfoLabel}>菜名：</Text>
                 <Text style={styles.autoInfoValue}>{autoInfo.name}</Text>
@@ -293,10 +500,10 @@ export default function GoalScreen(props) {
                 activeOpacity={0.8}
               >
                 <Text style={styles.confirmBtnText}>确认添加</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>饮食记录</Text>
@@ -306,8 +513,8 @@ export default function GoalScreen(props) {
             </View>
           ) : (
             <View style={styles.recordsContainer}>
-              {records.map((r, i) => (
-                <View key={i} style={styles.recordRow}>
+            {records.map((r, i) => (
+              <View key={i} style={styles.recordRow}>
                   <Text style={styles.recordDate}>{r.date}</Text>
                   <Text style={styles.recordName}>{r.name}</Text>
                   <View style={[styles.recordCalories, { backgroundColor: getColor(i) }]}>
@@ -316,11 +523,11 @@ export default function GoalScreen(props) {
                   <Text style={styles.recordNutrition}>
                     蛋白{r.nutrition?.protein}g 脂肪{r.nutrition?.fat}g 碳水{r.nutrition?.carbs}g
                   </Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>每日热量摄入趋势</Text>
@@ -330,40 +537,40 @@ export default function GoalScreen(props) {
             </View>
           ) : (
             <View style={styles.chartContainer}>
-              <LineChart
-                data={{
-                  labels: statData.map(d => d.date),
-                  datasets: [{ data: statData.map(d => d.calories) }]
-                }}
-                width={screenWidth}
-                height={200}
-                chartConfig={chartConfig}
-                bezier
+          <LineChart
+            data={{
+              labels: statData.map(d => d.date),
+              datasets: [{ data: statData.map(d => d.calories) }]
+            }}
+            width={screenWidth}
+            height={200}
+            chartConfig={chartConfig}
+            bezier
                 style={styles.chart}
-              />
+          />
             </View>
-          )}
-        </View>
+        )}
+      </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>本周三大营养素摄入 vs 目标</Text>
           <View style={styles.chartContainer}>
-            <BarChart
-              data={{
-                labels: ['蛋白质', '脂肪', '碳水', '热量'],
-                datasets: [
-                  { data: [weekStats.protein, weekStats.fat, weekStats.carbs, weekStats.calories] },
-                  { data: [targetIntake.protein * 7, targetIntake.fat * 7, targetIntake.carbs * 7, targetIntake.targetCalories * 7] }
-                ],
-                legend: ['实际', '目标']
-              }}
-              width={screenWidth}
-              height={220}
-              yAxisSuffix="g"
-              chartConfig={chartConfig}
+        <BarChart
+          data={{
+            labels: ['蛋白质', '脂肪', '碳水', '热量'],
+            datasets: [
+              { data: [weekStats.protein, weekStats.fat, weekStats.carbs, weekStats.calories] },
+              { data: [targetIntake.protein * 7, targetIntake.fat * 7, targetIntake.carbs * 7, targetIntake.targetCalories * 7] }
+            ],
+            legend: ['实际', '目标']
+          }}
+          width={screenWidth}
+          height={220}
+          yAxisSuffix="g"
+          chartConfig={chartConfig}
               style={styles.chart}
-            />
-          </View>
+        />
+      </View>
         </View>
 
         <View style={styles.section}>
@@ -462,6 +669,123 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#2D3748',
     marginBottom: 16,
+  },
+  nutritionCard: {
+    backgroundColor: '#F7FAFC',
+    borderRadius: 20,
+    padding: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  calorieCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  calorieText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#2D3748',
+  },
+  calorieUnit: {
+    fontSize: 12,
+    color: '#718096',
+    marginTop: -2,
+  },
+  macroBalls: {
+    flexDirection: 'column',
+    gap: 12,
+    height: 160,
+    width: 120,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  macroBall: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
+    position: 'absolute',
+  },
+  carbBall: {
+    backgroundColor: '#48BB78',
+  },
+  fatBall: {
+    backgroundColor: '#F6AD55',
+  },
+  proteinBall: {
+    backgroundColor: '#F687B3',
+  },
+  ballText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  legend: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginTop: 20,
+    paddingHorizontal: 20,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  carbDot: {
+    backgroundColor: '#48BB78',
+  },
+  fatDot: {
+    backgroundColor: '#F6AD55',
+  },
+  proteinDot: {
+    backgroundColor: '#F687B3',
+  },
+  legendText: {
+    fontSize: 12,
+    color: '#4A5568',
+    fontWeight: '600',
+  },
+  targetText: {
+    fontSize: 14,
+    color: '#718096',
+    textAlign: 'center',
+    marginTop: 12,
   },
   aiGoalHeader: {
     alignItems: 'center',

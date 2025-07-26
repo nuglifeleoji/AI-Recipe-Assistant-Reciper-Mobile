@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import React, { useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Animated, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const API_BASE = 'http://30.201.212.95:3001';
+const { width: screenWidth } = Dimensions.get('window');
 
 // AI生成动画组件
 function MagicLoadingAnimation() {
@@ -65,6 +66,78 @@ function MagicLoadingAnimation() {
   );
 }
 
+// 外卖推荐模态框
+function TakeoutModal({ visible, onClose }) {
+  if (!visible) return null;
+
+  const mockRestaurants = [
+    {
+      name: "川味小馆",
+      address: "美食街88号",
+      distance: "0.8km",
+      dishes: [
+        { name: "水煮鱼", tags: ["川菜", "辣", "高蛋白"], desc: "麻辣鲜香，鱼肉嫩滑" },
+        { name: "宫保鸡丁", tags: ["川菜", "高蛋白"], desc: "经典川味，酸甜微辣" },
+      ]
+    },
+    {
+      name: "健康轻食店",
+      address: "健康路66号",
+      distance: "1.2km",
+      dishes: [
+        { name: "鸡胸肉沙拉", tags: ["低脂", "高蛋白", "沙拉"], desc: "低脂高蛋白，适合减脂" },
+        { name: "藜麦牛油果碗", tags: ["均衡", "高纤维"], desc: "营养均衡，口感丰富" },
+      ]
+    },
+  ];
+
+  return (
+    <View style={styles.modalOverlay}>
+      <View style={styles.modalContent}>
+        <View style={styles.modalHeader}>
+          <Text style={styles.modalTitle}>🍔 外卖推荐</Text>
+          <TouchableOpacity 
+            style={styles.modalCloseBtn} 
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onClose();
+            }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.modalCloseText}>×</Text>
+          </TouchableOpacity>
+        </View>
+        
+        <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
+          {mockRestaurants.map((restaurant, index) => (
+            <View key={index} style={styles.restaurantCard}>
+              <View style={styles.restaurantHeader}>
+                <Text style={styles.restaurantName}>🏠 {restaurant.name}</Text>
+                <Text style={styles.restaurantDistance}>{restaurant.distance}</Text>
+              </View>
+              <Text style={styles.restaurantAddress}>{restaurant.address}</Text>
+              
+              {restaurant.dishes.map((dish, dishIndex) => (
+                <View key={dishIndex} style={styles.dishCard}>
+                  <Text style={styles.dishName}>🍽️ {dish.name}</Text>
+                  <Text style={styles.dishDesc}>{dish.desc}</Text>
+                  <View style={styles.dishTags}>
+                    {dish.tags.map((tag, tagIndex) => (
+                      <View key={tagIndex} style={styles.tag}>
+                        <Text style={styles.tagText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ))}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
 export default function RecommendScreen() {
   const [ingredients, setIngredients] = useState('');
   const [autoRecommend, setAutoRecommend] = useState(false);
@@ -74,7 +147,9 @@ export default function RecommendScreen() {
   const [recipes, setRecipes] = useState([]);
   const [showTakeoutModal, setShowTakeoutModal] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState(null);
+  const [detailTab, setDetailTab] = useState('cook');
   const [error, setError] = useState('');
+  const [recommendationReason, setRecommendationReason] = useState('');
 
   const handleToggle = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -92,9 +167,9 @@ export default function RecommendScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setError('');
     setLoading(true);
+    setSelectedRecipe(null);
     
     try {
-      // 获取用户token
       const token = await AsyncStorage.getItem('token');
       if (!token) {
         setError('请先登录');
@@ -107,60 +182,30 @@ export default function RecommendScreen() {
         'Authorization': `Bearer ${token}`
       };
 
-      if (autoRecommend) {
-        // AI自动推荐模式
-        const response = await fetch(`${API_BASE}/generateRecipe`, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({ 
-            ingredients: [], 
-            specialRequirement: specialRequirement || '推荐一些营养均衡的家常菜'
-          }),
-        });
-        
-        if (response.status === 401) {
-          setError('登录已过期，请重新登录');
-          setLoading(false);
-          return;
-        }
-        
-        if (response.ok) {
-          const data = await response.json();
-          setRecipes(data.recipes || []);
-        } else {
-          const errorData = await response.json();
-          setError(errorData.error || '生成食谱失败');
-        }
+      const requestBody = {
+        ingredients: autoRecommend ? [] : ingredients.split(/[，,\s]+/).filter(Boolean),
+        specialRequirement: specialRequirement || (autoRecommend ? '推荐一些营养均衡的家常菜' : '')
+      };
+
+      const response = await fetch(`${API_BASE}/generateRecipe`, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(requestBody),
+      });
+      
+      if (response.status === 401) {
+        setError('登录已过期，请重新登录');
+        setLoading(false);
+        return;
+      }
+      
+      if (response.ok) {
+        const data = await response.json();
+        setRecipes(data.recipes || []);
+        setRecommendationReason(data.recommendation_reason || data.raw || '营养均衡，口感丰富！');
       } else {
-        // 自定义食材模式
-        if (!ingredients.trim()) {
-          setError('请输入食材');
-          setLoading(false);
-          return;
-        }
-        
-        const response = await fetch(`${API_BASE}/generateRecipe`, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({ 
-            ingredients: ingredients.split(/[，,\s]+/).filter(Boolean),
-            specialRequirement: specialRequirement
-          }),
-        });
-        
-        if (response.status === 401) {
-          setError('登录已过期，请重新登录');
-          setLoading(false);
-          return;
-        }
-        
-        if (response.ok) {
-          const data = await response.json();
-          setRecipes(data.recipes || []);
-        } else {
-          const errorData = await response.json();
-          setError(errorData.error || '生成食谱失败');
-        }
+        const errorData = await response.json();
+        setError(errorData.error || '生成食谱失败');
       }
     } catch (error) {
       console.error('Error:', error);
@@ -172,201 +217,212 @@ export default function RecommendScreen() {
   };
 
   const renderRecipeDetail = (recipe) => {
+    const hasIngredients = recipe.needed_ingredients && recipe.needed_ingredients.length > 0;
+    
     return (
       <View style={styles.recipeDetail}>
-        <View style={styles.recipeHeader}>
-          <Text style={styles.recipeTitle}>{recipe.title || recipe.name}</Text>
-          <Text style={styles.recipeCalories}>{recipe.calories || '未知'} kcal</Text>
-        </View>
+        <TouchableOpacity 
+          style={styles.backButton}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setSelectedRecipe(null);
+            setDetailTab('cook');
+          }}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.backButtonText}>← 返回推荐列表</Text>
+        </TouchableOpacity>
         
-        <View style={styles.recipeContent}>
-          <View style={styles.recipeSection}>
-            <Text style={styles.sectionTitle}>食材</Text>
-            <Text style={styles.ingredientsText}>
-              {Array.isArray(recipe.ingredients) ? recipe.ingredients.join('、') : recipe.ingredients}
-            </Text>
-          </View>
-          
-          <View style={styles.recipeSection}>
-            <Text style={styles.sectionTitle}>步骤</Text>
-            {Array.isArray(recipe.steps) ? recipe.steps.map((step, index) => (
-              <Text key={index} style={styles.stepText}>{index + 1}. {step}</Text>
-            )) : (
-              <Text style={styles.stepText}>• {recipe.steps}</Text>
-            )}
-          </View>
-          
-          <View style={styles.recipeSection}>
-            <Text style={styles.sectionTitle}>推荐理由</Text>
-            <Text style={styles.reasonText}>
-              {recipe.comment || recipe.evaluation || recipe.reason || '营养均衡，口感丰富！'}
-            </Text>
-          </View>
-        </View>
+        <Text style={styles.recipeDetailTitle}>🍲 {recipe.title || recipe.name}</Text>
+        <Text style={styles.recipeDetailComment}>{recipe.comment || recipe.evaluation || '暂无评价'}</Text>
         
-        <View style={styles.recipeActions}>
+        <View style={styles.tabContainer}>
+          {hasIngredients && (
+            <TouchableOpacity 
+              style={[styles.tab, detailTab === 'buy' && styles.activeTab]}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setDetailTab('buy');
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabText, detailTab === 'buy' && styles.activeTabText]}>🛒 菜品购买</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity 
-            style={styles.actionBtn} 
+            style={[styles.tab, detailTab === 'cook' && styles.activeTab]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              // 收藏功能
+              setDetailTab('cook');
             }}
             activeOpacity={0.8}
           >
-            <Text style={styles.actionBtnText}>收藏</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.actionBtn, styles.primaryBtn]} 
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              // 开始烹饪功能
-            }}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.actionBtnText, styles.primaryBtnText]}>开始烹饪</Text>
+            <Text style={[styles.tabText, detailTab === 'cook' && styles.activeTabText]}>👩‍🍳 做菜流程</Text>
           </TouchableOpacity>
         </View>
+        
+        {hasIngredients && detailTab === 'buy' ? (
+          <View style={styles.tabContent}>
+            <Text style={styles.tabContentTitle}>需要购买的食材：</Text>
+            {recipe.needed_ingredients.map((item, index) => (
+              <Text key={index} style={styles.ingredientItem}>• {item}</Text>
+            ))}
+          </View>
+        ) : (
+          <View style={styles.tabContent}>
+            <Text style={styles.tabContentTitle}>热量：{recipe.calories || '未知'} kcal</Text>
+            <Text style={styles.tabContentTitle}>步骤：</Text>
+            {Array.isArray(recipe.steps) ? 
+              recipe.steps.map((step, index) => (
+                <Text key={index} style={styles.stepItem}>{index + 1}. {step}</Text>
+              )) : (
+                <Text style={styles.stepItem}>• {recipe.steps}</Text>
+              )
+            }
+          </View>
+        )}
       </View>
     );
   };
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-      <View style={styles.contentContainer}>
-        {/* 艺术字标题 */}
-        <View style={styles.headerSection}>
-          <Text style={styles.artisticTitle}>Reciper</Text>
-        </View>
+  const renderRecipeList = () => (
+    <View style={styles.recipeList}>
+      <View style={styles.recommendationReason}>
+        <Text style={styles.recommendationReasonText}>{recommendationReason}</Text>
+      </View>
+      
+      <Text style={styles.recipeListTitle}>推荐菜品：</Text>
+      
+      {recipes.map((recipe, index) => (
+        <TouchableOpacity
+          key={index}
+          style={styles.recipeCard}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setSelectedRecipe(recipe);
+          }}
+          activeOpacity={0.8}
+        >
+          <View style={styles.recipeCardContent}>
+            <Text style={styles.recipeCardTitle}>🥗 {recipe.title || recipe.name}</Text>
+            <Text style={styles.recipeCardComment}>{recipe.comment || recipe.evaluation || '暂无评价'}</Text>
+          </View>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
 
-        {/* 食材输入 */}
-        <View style={styles.inputSection}>
-          <View style={styles.inputHeader}>
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.containerContent}>
+      {/* 食材输入区域 */}
+      <View style={styles.inputSection}>
+                <View style={styles.inputHeader}>
+          <View style={styles.titleRow}>
             <Text style={styles.inputIcon}>🍳</Text>
             <Text style={styles.inputTitle}>食材输入</Text>
-          </View>
-          
-          <View style={styles.toggleContainer}>
-            <Text style={styles.inputLabel}>食材（用逗号或空格分隔）</Text>
             <TouchableOpacity 
               style={[styles.toggleBtn, autoRecommend ? styles.toggleBtnActive : null]} 
               onPress={handleToggle}
               activeOpacity={0.8}
             >
               <Text style={autoRecommend ? styles.toggleBtnTextActive : styles.toggleBtnText}>
-                {autoRecommend ? '切换到自定义食材' : '还没想好买啥吃啥？'}
+                {autoRecommend ? '自定义食材' : '还没想好？'}
               </Text>
             </TouchableOpacity>
           </View>
-          
+        </View>
+        
+
+        
+        <TextInput
+          style={styles.input}
+          value={ingredients}
+          onChangeText={text => { setIngredients(text); setAutoRecommend(false); }}
+          placeholder="如：鸡胸肉, 西兰花, 胡萝卜"
+          placeholderTextColor="#A0AEC0"
+          multiline
+          numberOfLines={3}
+          editable={!autoRecommend}
+        />
+        
+        
+        
+        <View style={styles.specialContainer}>
+          <Text style={styles.inputLabel}>特别要求？</Text>
           <TextInput
             style={styles.input}
-            value={ingredients}
-            onChangeText={text => { setIngredients(text); setAutoRecommend(false); }}
-            placeholder="如：鸡胸肉, 西兰花, 胡萝卜"
+            placeholder="如：低脂、无辣、适合孕妇、要快手、不要花生..."
             placeholderTextColor="#A0AEC0"
-            multiline
-            numberOfLines={3}
-            editable={!autoRecommend}
+            value={specialRequirement}
+            onChangeText={setSpecialRequirement}
+            editable={!loading}
           />
-          
-          {autoRecommend && <Text style={styles.autoTip}>当前为AI自动推荐模式</Text>}
-          
-          <View style={styles.specialContainer}>
-            <Text style={styles.inputLabel}>本次推荐有特别要求吗？</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="如：低脂、无辣、适合孕妇、要快手、不要花生..."
-              placeholderTextColor="#A0AEC0"
-              value={specialRequirement}
-              onChangeText={setSpecialRequirement}
-              editable={!loading}
-            />
-          </View>
-          
-          <TouchableOpacity 
-            style={[styles.submitBtn, loading && styles.submitBtnDisabled]} 
-            onPress={handleSubmit}
-            disabled={loading}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.submitBtnText}>
-              {loading ? '生成中...' : (autoRecommend ? 'AI推荐菜品' : '生成食谱')}
-            </Text>
-          </TouchableOpacity>
         </View>
-
-        {/* 错误提示 */}
-        {error && (
-          <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
-
-        {/* 加载动画 */}
-        {loading && (
-          <View style={styles.loadingSection}>
-            <MagicLoadingAnimation />
-          </View>
-        )}
-
-        {/* 食谱列表 */}
-        {!loading && recipes.length > 0 && (
-          <View style={styles.recipesSection}>
-            <Text style={styles.sectionTitle}>推荐食谱</Text>
-            {recipes.map((recipe, index) => (
-              <TouchableOpacity
-                key={index}
-                style={styles.recipeItem}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setSelectedRecipe(selectedRecipe === recipe ? null : recipe);
-                }}
-                activeOpacity={0.8}
-              >
-                <View style={styles.recipeCard}>
-                  <View style={styles.recipeCardHeader}>
-                    <Text style={styles.recipeCardIcon}>🍽️</Text>
-                    <Text style={styles.recipeCardTitle}>{recipe.title || recipe.name}</Text>
-                  </View>
-                  <Text style={styles.recipeCardCalories}>{recipe.calories || '未知'} kcal</Text>
-                  <Text style={styles.recipeCardIngredients}>
-                    {Array.isArray(recipe.ingredients) ? 
-                      recipe.ingredients.slice(0, 3).join('、') + (recipe.ingredients.length > 3 ? '...' : '') :
-                      recipe.ingredients
-                    }
-                  </Text>
-                </View>
-                {selectedRecipe === recipe && renderRecipeDetail(recipe)}
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {/* 空状态 */}
-        {!loading && recipes.length === 0 && (ingredients || autoRecommend) && !error && (
-          <View style={styles.emptyBox}>
-            <Text style={styles.emptyText}>暂无相关食谱</Text>
-          </View>
-        )}
-
-        {/* 外卖模态框 */}
-        {showTakeoutModal && (
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>外卖推荐</Text>
-              <Text style={styles.modalText}>根据您的食材，推荐以下外卖：</Text>
-              <TouchableOpacity 
-                style={styles.modalCloseBtn} 
-                onPress={() => setShowTakeoutModal(false)}
-                onPressIn={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalCloseText}>关闭</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
+        
+        <TouchableOpacity 
+          style={[styles.submitBtn, loading && styles.submitBtnDisabled]} 
+          onPress={handleSubmit}
+          disabled={loading}
+          activeOpacity={0.8}
+        >
+                      <Text style={styles.submitBtnText}>
+              {loading ? '生成中...' : '👨‍🍳 大厨出手'}
+            </Text>
+        </TouchableOpacity>
       </View>
+
+                    <View style={styles.takeoutContainer}>
+        <TouchableOpacity 
+          style={styles.takeoutBtn}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setShowTakeoutModal(true);
+          }}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.takeoutBtnText}>😤</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* 美食推荐区域 */}
+      <View style={styles.recommendSection}>
+        <View style={styles.recommendHeader}>
+          <Text style={styles.recommendTitle}>🍽️ 美食推荐</Text>
+        </View>
+        
+        <View style={styles.recommendContent}>
+          {error && (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+          
+          {loading && (
+            <View style={styles.loadingSection}>
+              <MagicLoadingAnimation />
+            </View>
+          )}
+          
+          {!loading && recipes.length > 0 ? (
+            selectedRecipe ? renderRecipeDetail(selectedRecipe) : renderRecipeList()
+          ) : !loading && (ingredients || autoRecommend) && !error ? (
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyText}>暂无相关食谱</Text>
+            </View>
+          ) : !loading ? (
+            <View style={styles.initialState}>
+              <Text style={styles.initialStateText}>请在上方输入食材，或点击"AI推荐菜品"</Text>
+              <Text style={styles.initialStateSubtext}>这里会为你展示个性化美食推荐</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {/* 外卖模态框 */}
+      <TakeoutModal 
+        visible={showTakeoutModal} 
+        onClose={() => setShowTakeoutModal(false)} 
+      />
     </ScrollView>
   );
 }
@@ -376,31 +432,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F7FAFC',
   },
-  contentContainer: {
+  containerContent: {
     padding: 20,
-    width: '100%',
-    maxWidth: 400,
-    alignSelf: 'center',
+    gap: 20,
   },
-  headerSection: {
-    alignItems: 'center',
-    marginBottom: 32,
-    paddingVertical: 20,
+  recommendSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
   },
-  artisticTitle: {
-    fontSize: 36,
-    fontWeight: '900',
+  recommendHeader: {
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#F7FAFC',
+  },
+  recommendTitle: {
+    fontSize: 20,
+    fontWeight: '700',
     color: '#2D3748',
-    letterSpacing: -1,
-    textShadowColor: 'rgba(0, 0, 0, 0.1)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 4,
+    textAlign: 'center',
+  },
+  recommendContent: {
+    padding: 20,
   },
   inputSection: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 24,
-    marginBottom: 16,
+    padding: 20,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowRadius: 12,
@@ -409,16 +474,19 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
   },
   inputHeader: {
+    marginBottom: 16,
+  },
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    gap: 16,
   },
   inputIcon: {
     fontSize: 24,
     marginRight: 12,
   },
   inputTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     color: '#2D3748',
   },
@@ -438,7 +506,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    alignSelf: 'flex-start',
   },
   toggleBtnActive: {
     backgroundColor: '#4299E1',
@@ -473,15 +540,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   specialContainer: {
-    marginTop: 16,
+    marginTop: 8,
   },
   submitBtn: {
-    backgroundColor: '#4299E1',
+    backgroundColor: '#4A5568',
     borderRadius: 16,
     paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 20,
-    shadowColor: '#4299E1',
+    marginTop: 16,
+    shadowColor: '#4A5568',
     shadowOffset: {
       width: 0,
       height: 4,
@@ -498,6 +565,29 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 16,
+  },
+  takeoutContainer: {
+    alignItems: 'flex-start',
+    marginTop: -40,
+  },
+  takeoutBtn: {
+    backgroundColor: '#E53E3E',
+    borderRadius: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    shadowColor: '#E53E3E',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  takeoutBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 24,
   },
   errorContainer: {
     backgroundColor: '#FED7D7',
@@ -541,124 +631,113 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     lineHeight: 20,
   },
-  recipesSection: {
-    gap: 16,
+  recommendationReason: {
+    marginBottom: 20,
   },
-  sectionTitle: {
-    fontSize: 20,
+  recommendationReasonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#2D3748',
+    lineHeight: 22,
+  },
+  recipeListTitle: {
+    fontSize: 18,
     fontWeight: '700',
     color: '#2D3748',
     marginBottom: 16,
   },
-  recipeItem: {
+  recipeCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  recipeCard: {
-    padding: 20,
-  },
-  recipeCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  recipeCardIcon: {
-    fontSize: 20,
-    marginRight: 8,
+  recipeCardContent: {
+    gap: 8,
   },
   recipeCardTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: '#2D3748',
-    flex: 1,
   },
-  recipeCardCalories: {
-    fontSize: 14,
-    color: '#F6AD55',
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  recipeCardIngredients: {
+  recipeCardComment: {
     fontSize: 14,
     color: '#718096',
     lineHeight: 20,
   },
   recipeDetail: {
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    padding: 20,
-  },
-  recipeHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  recipeTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#2D3748',
-    flex: 1,
-  },
-  recipeCalories: {
-    fontSize: 16,
-    color: '#F6AD55',
-    fontWeight: '600',
-  },
-  recipeContent: {
     gap: 16,
   },
-  recipeSection: {
-    gap: 8,
+  backButton: {
+    alignSelf: 'flex-start',
+    marginBottom: 8,
   },
-  ingredientsText: {
+  backButtonText: {
+    color: '#4299E1',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  recipeDetailTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#2D3748',
+    marginBottom: 8,
+  },
+  recipeDetailComment: {
+    fontSize: 16,
+    color: '#4A5568',
+    lineHeight: 22,
+    marginBottom: 16,
+  },
+  tabContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  tab: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F7FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  activeTab: {
+    backgroundColor: '#4299E1',
+    borderColor: '#4299E1',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4A5568',
+  },
+  activeTabText: {
+    color: '#FFFFFF',
+  },
+  tabContent: {
+    gap: 12,
+  },
+  tabContentTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#2D3748',
+  },
+  ingredientItem: {
     fontSize: 14,
     color: '#4A5568',
     lineHeight: 20,
   },
-  stepText: {
+  stepItem: {
     fontSize: 14,
     color: '#4A5568',
     lineHeight: 20,
     marginBottom: 4,
-  },
-  reasonText: {
-    fontSize: 14,
-    color: '#4A5568',
-    lineHeight: 20,
-  },
-  recipeActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 20,
-  },
-  actionBtn: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  primaryBtn: {
-    backgroundColor: '#48BB78',
-    borderColor: '#48BB78',
-  },
-  actionBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#4A5568',
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
   },
   emptyBox: {
     alignItems: 'center',
@@ -667,6 +746,23 @@ const styles = StyleSheet.create({
   emptyText: {
     color: '#A0AEC0',
     fontSize: 16,
+    textAlign: 'center',
+  },
+  initialState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  initialStateText: {
+    color: '#A0AEC0',
+    fontSize: 16,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  initialStateSubtext: {
+    color: '#CBD5E0',
+    fontSize: 14,
     textAlign: 'center',
   },
   modalOverlay: {
@@ -683,33 +779,102 @@ const styles = StyleSheet.create({
   modalContent: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 24,
-    margin: 20,
+    width: screenWidth * 0.9,
+    maxHeight: '80%',
     shadowColor: '#000',
     shadowOpacity: 0.2,
     shadowRadius: 20,
     elevation: 10,
+    overflow: 'hidden',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: '#2D3748',
-    marginBottom: 16,
-  },
-  modalText: {
-    fontSize: 16,
-    color: '#4A5568',
-    marginBottom: 20,
   },
   modalCloseBtn: {
-    backgroundColor: '#E53E3E',
-    borderRadius: 12,
-    paddingVertical: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F7FAFC',
+    justifyContent: 'center',
     alignItems: 'center',
   },
   modalCloseText: {
-    color: '#FFFFFF',
+    fontSize: 20,
+    color: '#4A5568',
     fontWeight: '600',
+  },
+  modalScroll: {
+    padding: 20,
+  },
+  restaurantCard: {
+    backgroundColor: '#FEF5E7',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#F6AD55',
+  },
+  restaurantHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  restaurantName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#C05621',
+  },
+  restaurantDistance: {
+    fontSize: 12,
+    color: '#718096',
+  },
+  restaurantAddress: {
+    fontSize: 12,
+    color: '#718096',
+    marginBottom: 12,
+  },
+  dishCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  dishName: {
     fontSize: 14,
+    fontWeight: '700',
+    color: '#2D3748',
+    marginBottom: 4,
+  },
+  dishDesc: {
+    fontSize: 12,
+    color: '#718096',
+    marginBottom: 8,
+  },
+  dishTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  tag: {
+    backgroundColor: '#FED7D7',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  tagText: {
+    fontSize: 10,
+    color: '#C53030',
+    fontWeight: '600',
   },
 });

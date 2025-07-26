@@ -447,11 +447,27 @@ const styles = StyleSheet.create({
     borderColor: '#E2E8F0',
     overflow: 'hidden',
   },
+  headerSection: {
+    alignItems: 'center',
+    marginBottom: 32,
+    paddingTop: 8,
+    paddingBottom: 20,
+  },
   recommendHeader: {
     padding: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
     backgroundColor: '#F7FAFC',
+  },
+  artisticTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#1C1C1E',
+    textAlign: 'center',
+    fontFamily: 'Poppins-SemiBold',
+    letterSpacing: 0.5,
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   recommendTitle: {
     fontSize: 20,

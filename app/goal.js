@@ -267,7 +267,6 @@ export default function GoalScreen(props) {
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
       <View style={styles.contentContainer}>
         <View style={styles.headerSection}>
-          <Text style={styles.headerIcon}>🎯</Text>
           <Text style={styles.title}>营养目标</Text>
           <Text style={styles.subtitle}>科学设定，智能追踪</Text>
         </View>
@@ -635,16 +634,16 @@ const styles = StyleSheet.create({
   headerSection: {
     alignItems: 'center',
     marginBottom: 32,
-    paddingVertical: 20,
-  },
-  headerIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 20,
   },
   title: {
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: '700',
-    color: '#2D3748',
+    color: '#1C1C1E',
+    textAlign: 'center',
+    fontFamily: 'System',
+    letterSpacing: 0.5,
     marginBottom: 8,
   },
   subtitle: {

@@ -35,6 +35,11 @@
         }
       ]
     ],
+    "fonts": [
+      {
+        "asset": "./assets/fonts/Poppins-SemiBold.ttf"
+      }
+    ],
     "experiments": {
       "typedRoutes": true
     }

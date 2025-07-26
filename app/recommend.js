@@ -314,12 +314,17 @@ export default function RecommendScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.containerContent}>
+      {/* Reciper标题 */}
+      <View style={styles.headerSection}>
+        <Text style={styles.artisticTitle}>ℜ𝔢𝔠𝔦𝔭𝔢𝔯</Text>
+        <Text style={styles.subtitle}>您的个性化食谱助手</Text>
+      </View>
+      
       {/* 食材输入区域 */}
       <View style={styles.inputSection}>
                 <View style={styles.inputHeader}>
           <View style={styles.titleRow}>
-            <Text style={styles.inputIcon}>🍳</Text>
-            <Text style={styles.inputTitle}>食材输入</Text>
+            <Text style={styles.inputTitle}>🍳食材输入</Text>
             <TouchableOpacity 
               style={[styles.toggleBtn, autoRecommend ? styles.toggleBtnActive : null]} 
               onPress={handleToggle}
@@ -460,7 +465,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7FAFC',
   },
   artisticTitle: {
-    fontSize: 20,
+    fontSize: 24,
     fontWeight: '600',
     color: '#1C1C1E',
     textAlign: 'center',
@@ -469,11 +474,17 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 4,
   },
+  subtitle: {
+    fontSize: 16,
+    color: '#718096',
+    textAlign: 'center',
+    marginTop: 8,
+  },
   recommendTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     color: '#2D3748',
-    textAlign: 'center',
+    textAlign: 'left',
   },
   recommendContent: {
     padding: 20,

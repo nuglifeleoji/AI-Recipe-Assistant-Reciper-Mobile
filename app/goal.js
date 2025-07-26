@@ -12,7 +12,7 @@ export default function GoalScreen(props) {
   const [aiGoal, setAIGoal] = useState({ calories: 2200, protein: 120, fat: 60, carbs: 300 });
   const [calorieGoal, setCalorieGoal] = useState('2200');
   const [overGoal, setOverGoal] = useState(false);
-  const [todayCalories, setTodayCalories] = useState(1800);
+  const [todayCalories, setTodayCalories] = useState(0);
   const [todayStats, setTodayStats] = useState({ protein: 80, fat: 40, carbs: 200 });
   
   // 动画值
@@ -22,7 +22,6 @@ export default function GoalScreen(props) {
   
   const [weekStats, setWeekStats] = useState({ protein: 500, fat: 250, carbs: 1400, calories: 14000 });
   const [targetIntake, setTargetIntake] = useState({ protein: 120, fat: 60, carbs: 300, targetCalories: 2200 });
-  const [favorites, setFavorites] = useState(['番茄炒蛋', '水煮鱼', '牛肉面']);
   const [dishName, setDishName] = useState('');
   const [autoInfo, setAutoInfo] = useState(null);
   const [error, setError] = useState('');
@@ -73,6 +72,7 @@ export default function GoalScreen(props) {
     try {
       setStatDataLoading(true);
       const token = await AsyncStorage.getItem('token');
+      console.log('fetchUserStats 当前token:', token);
       if (!token) {
         console.log('用户未登录，使用默认数据');
         return;
@@ -99,6 +99,26 @@ export default function GoalScreen(props) {
           console.log('设置周统计数据:', data.weekStats);
           setWeekStats(data.weekStats);
         }
+        
+        // 计算今日数据
+        const today = new Date().toISOString().slice(0, 10);
+        const todayRecords = data.dailyStats?.find(day => day.date === today);
+        if (todayRecords) {
+          // 从今日记录中提取营养素数据
+          const todayNutrition = {
+            carbs: todayRecords.carbs || 0,
+            fat: todayRecords.fat || 0,
+            protein: todayRecords.protein || 0
+          };
+          setTodayStats(todayNutrition);
+          setTodayCalories(todayRecords.calories || 0);
+          console.log('设置今日数据:', todayNutrition, '热量:', todayRecords.calories);
+        } else {
+          // 如果没有今日数据，设为0
+          setTodayStats({ carbs: 0, fat: 0, protein: 0 });
+          setTodayCalories(0);
+          console.log('今日无数据，设为0');
+        }
       } else {
         console.log('获取统计数据失败，使用默认数据');
       }
@@ -114,6 +134,7 @@ export default function GoalScreen(props) {
     try {
       setRecordsLoading(true);
       const token = await AsyncStorage.getItem('token');
+      console.log('fetchFoodRecords 当前token:', token);
       if (!token) {
         console.log('用户未登录，无法获取饮食记录');
         return;
@@ -196,9 +217,9 @@ export default function GoalScreen(props) {
 
   // 更新小球动画
   useEffect(() => {
-    const carbTargetScale = getBallScale(todayStats.carbs, targetIntake.carbs);
-    const fatTargetScale = getBallScale(todayStats.fat, targetIntake.fat);
-    const proteinTargetScale = getBallScale(todayStats.protein, targetIntake.protein);
+    const carbTargetScale = getBallScale(todayStats.carbs, aiGoal.carbs);
+    const fatTargetScale = getBallScale(todayStats.fat, aiGoal.fat);
+    const proteinTargetScale = getBallScale(todayStats.protein, aiGoal.protein);
 
     // 缩放动画
     Animated.parallel([
@@ -221,7 +242,7 @@ export default function GoalScreen(props) {
         friction: 8,
       }),
     ]).start();
-  }, [todayStats, targetIntake]);
+  }, [todayStats, aiGoal]);
 
   // 组件加载时获取统计数据
   useEffect(() => {
@@ -365,88 +386,73 @@ export default function GoalScreen(props) {
         </View>
 
         <View style={styles.section}>
-          <View style={styles.aiGoalHeader}>
+          <View style={styles.aiGoalHeaderRowAligned}>
+            <Text style={styles.sectionTitle}>每日摄入量</Text>
             <TouchableOpacity 
-              style={[styles.aiBtn, aiGoalLoading && styles.aiBtnDisabled]} 
+              style={[styles.aiGoalBtnSmall, aiGoalLoading && styles.aiGoalBtnDisabled]} 
               onPress={handleGenerateClick} 
               disabled={aiGoalLoading}
               activeOpacity={0.8}
             >
-              <Text style={styles.aiBtnText}>
-                {aiGoalLoading ? '生成中...' : '生成AI目标'}
+              <Text style={styles.aiGoalBtnTextSmall}>
+                {aiGoalLoading ? '生成中...' : '生成目标'}
               </Text>
-        </TouchableOpacity>
-            <Text style={styles.grayText}>根据最新画像信息生成</Text>
+            </TouchableOpacity>
           </View>
-          
-          {infoAlert ? (
-            <View style={styles.alertContainer}>
-              <Text style={styles.infoAlert}>{infoAlert}</Text>
+          <View style={styles.aiGoalList}>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>热量</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.calories)}
+                onChangeText={v => setAIGoal(g => ({ ...g, calories: v.replace(/[^\d]/g, '') }))}
+                placeholder="kcal"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>kcal</Text>
             </View>
-          ) : null}
-      </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>AI推荐每日摄入量</Text>
-        {aiGoalLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#4299E1" size="large" />
-              <Text style={styles.loadingText}>AI正在为您计算最佳摄入量...</Text>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>蛋白质</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.protein)}
+                onChangeText={v => setAIGoal(g => ({ ...g, protein: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
             </View>
-        ) : aiGoal ? (
-            <View style={styles.nutritionGrid}>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>蛋白质</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.protein || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>脂肪</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.fat || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>碳水</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.carbs || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>热量</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.calories || '--'}</Text>
-                <Text style={styles.nutritionUnit}>kcal</Text>
-              </View>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>脂肪</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.fat)}
+                onChangeText={v => setAIGoal(g => ({ ...g, fat: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
             </View>
-          ) : (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>请完善个人信息后保存，AI会自动生成每日摄入量</Text>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>碳水</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.carbs)}
+                onChangeText={v => setAIGoal(g => ({ ...g, carbs: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
+            </View>
           </View>
-          )}
-      </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>热量目标设置</Text>
-          <View style={styles.goalInputContainer}>
-            <Text style={styles.goalLabel}>每日热量目标：</Text>
-        <TextInput
-              style={styles.goalInput}
-          keyboardType="numeric"
-          value={calorieGoal}
-          onChangeText={setCalorieGoal}
-          placeholder="kcal"
-              placeholderTextColor="#A0AEC0"
-            />
-            <TouchableOpacity 
-              style={styles.saveBtn} 
-              onPress={handleGoalSave}
-              activeOpacity={0.8}
-            >
-          <Text style={styles.saveBtnText}>保存</Text>
-        </TouchableOpacity>
-          </View>
-          {calorieGoal && (
-            <Text style={styles.grayText}>用于超标提醒和智能推荐</Text>
-          )}
-      </View>
+          <TouchableOpacity style={styles.aiGoalSaveBtn} onPress={() => setAIGoal({ ...aiGoal })} activeOpacity={0.8}>
+            <Text style={styles.aiGoalSaveBtnText}>保存</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>今日热量摄入</Text>
@@ -506,28 +512,9 @@ export default function GoalScreen(props) {
             </View>
           </View>
           {calorieGoal && (
-            <Text style={styles.targetText}>目标 {calorieGoal} kcal</Text>
+            <Text style={styles.targetText}>今日 {todayCalories} / 目标 {aiGoal.calories} kcal</Text>
           )}
         </View>
-
-      {favorites.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>猜你喜欢</Text>
-            <View style={styles.favoritesContainer}>
-            {favorites.map((name, idx) => (
-                <View 
-                  key={name} 
-                  style={[
-                    styles.favoriteItem, 
-                    { backgroundColor: getColor(idx) }
-                  ]}
-                >
-                  <Text style={styles.favoriteText}>{name}</Text>
-                </View>
-            ))}
-          </View>
-        </View>
-      )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>添加饮食记录</Text>
@@ -662,23 +649,51 @@ export default function GoalScreen(props) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>本周三大营养素摄入 vs 目标</Text>
+          <Text style={styles.sectionTitle}>本周三大营养素摄入</Text>
           <View style={styles.chartContainer}>
         <BarChart
           data={{
-            labels: ['蛋白质', '脂肪', '碳水', '热量'],
+            labels: ['蛋白质', '脂肪', '碳水'],
             datasets: [
-              { data: [weekStats.protein, weekStats.fat, weekStats.carbs, weekStats.calories] },
-              { data: [targetIntake.protein * 7, targetIntake.fat * 7, targetIntake.carbs * 7, targetIntake.targetCalories * 7] }
-            ],
-            legend: ['实际', '目标']
+              { data: [weekStats.protein, weekStats.fat, weekStats.carbs] }
+            ]
           }}
           width={screenWidth}
           height={220}
-          yAxisSuffix="g"
-          chartConfig={chartConfig}
-              style={styles.chart}
+          chartConfig={{
+            ...chartConfig,
+            propsForBackgroundLines: {
+              strokeDasharray: [5, 5],
+              stroke: '#E2E8F0',
+              strokeWidth: 1,
+            },
+            propsForLabels: {
+              fontSize: 12,
+            },
+            formatYLabel: (value) => `${Math.round(value)}g`,
+          }}
+          style={styles.chart}
+          fromZero
+          showBarTops
+          showValuesOnTopOfBars
+          withHorizontalLabels
+          withVerticalLabels
+          withInnerLines
+          withDots={false}
+          segments={4}
+          horizontalLines={[
+            { value: aiGoal.protein, color: '#4299E1', strokeWidth: 2, strokeDasharray: [5, 5] },
+            { value: aiGoal.fat, color: '#F6AD55', strokeWidth: 2, strokeDasharray: [5, 5] },
+            { value: aiGoal.carbs, color: '#48BB78', strokeWidth: 2, strokeDasharray: [5, 5] }
+          ]}
         />
+        <View style={styles.targetLinesContainer}>
+          <Text style={styles.targetLineText}>
+            目标线：<Text style={{color: '#4299E1'}}>蛋白质 {aiGoal.protein}g</Text> | 
+            <Text style={{color: '#F6AD55'}}> 脂肪 {aiGoal.fat}g</Text> | 
+            <Text style={{color: '#48BB78'}}> 碳水 {aiGoal.carbs}g</Text>
+          </Text>
+        </View>
       </View>
         </View>
 
@@ -697,19 +712,19 @@ export default function GoalScreen(props) {
               {goal.targetWeight ? ` 目标体重：${goal.targetWeight}kg` : ''}
             </Text>
             <Text style={styles.analysisText}>
-              {weekStats.calories > targetIntake.targetCalories * 7 
+              {weekStats.calories > aiGoal.calories * 7 
                 ? '本周热量摄入高于目标，建议减少主食和高脂肪食物摄入。' 
                 : '本周热量摄入达标，继续保持！'
               }
             </Text>
             <Text style={styles.analysisText}>
-              蛋白质摄入{weekStats.protein < targetIntake.protein * 7 
+              蛋白质摄入{weekStats.protein < aiGoal.protein * 7 
                 ? '偏低，建议多吃高蛋白食物如鸡蛋、鱼肉、豆制品。' 
                 : '充足，继续保持！'
               }
             </Text>
             <Text style={styles.analysisText}>
-              {Array.isArray(profile.goalTags) && profile.goalTags.includes('减重') && weekStats.fat > targetIntake.fat * 7 
+              {Array.isArray(profile.goalTags) && profile.goalTags.includes('减重') && weekStats.fat > aiGoal.fat * 7 
                 ? '你在减重，建议减少高脂肪食物摄入。' 
                 : ''
               }
@@ -1116,21 +1131,6 @@ const styles = StyleSheet.create({
     color: '#48BB78',
     fontWeight: '600',
   },
-  favoritesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  favoriteItem: {
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  favoriteText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-  },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1293,5 +1293,124 @@ const styles = StyleSheet.create({
     color: '#4A5568',
     fontSize: 14,
     lineHeight: 20,
+  },
+  targetLinesContainer: {
+    marginTop: 10,
+    alignItems: 'center',
+  },
+  targetLineText: {
+    color: '#718096',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  aiGoalList: {
+    width: '100%',
+  },
+  aiGoalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  aiGoalLabel: {
+    color: '#4A5568',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  aiGoalValue: {
+    color: '#2D3748',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  aiGoalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  aiGoalBtn: {
+    backgroundColor: '#4299E1',
+    borderRadius: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  aiGoalBtnDisabled: {
+    backgroundColor: '#A0AEC0',
+    shadowOpacity: 0.1,
+  },
+  aiGoalBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  aiGoalBtnSmall: {
+    backgroundColor: '#4299E1',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  aiGoalBtnTextSmall: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  aiGoalInput: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#FFFFFF',
+    fontSize: 16,
+    color: '#2D3748',
+    width: 80,
+    textAlign: 'center',
+  },
+  aiGoalInputUnit: {
+    color: '#718096',
+    fontSize: 14,
+    marginLeft: 4,
+  },
+  aiGoalSaveBtn: {
+    backgroundColor: '#4299E1',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 16,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  aiGoalSaveBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  aiGoalHeaderRowAligned: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
   },
 });

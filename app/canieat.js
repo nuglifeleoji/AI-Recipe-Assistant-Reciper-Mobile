@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://172.18.192.1:3001';
+const API_BASE = 'http://30.201.212.95:3001';
 
 export default function CanIEat({ user }) {
   const [dish, setDish] = useState('');

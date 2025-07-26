@@ -38,6 +38,41 @@ const localDishDict = [
     nutrition: { protein: 32, fat: 30, carbs: 22 },
     tasteTags: ["家常", "咸鲜"]
   },
+  {
+    name: "鲮鱼炒油麦菜",
+    ingredients: ["鲮鱼", "油麦菜", "蒜", "姜"],
+    calories: 280,
+    nutrition: { protein: 25, fat: 8, carbs: 15 },
+    tasteTags: ["清淡", "家常"]
+  },
+  {
+    name: "水煮鱼",
+    ingredients: ["草鱼", "豆芽", "辣椒", "花椒"],
+    calories: 380,
+    nutrition: { protein: 30, fat: 22, carbs: 12 },
+    tasteTags: ["川菜", "麻辣"]
+  },
+  {
+    name: "牛肉面",
+    ingredients: ["牛肉", "面条", "青菜", "葱花"],
+    calories: 450,
+    nutrition: { protein: 28, fat: 18, carbs: 35 },
+    tasteTags: ["面食", "咸鲜"]
+  },
+  {
+    name: "麻婆豆腐",
+    ingredients: ["豆腐", "猪肉末", "辣椒", "花椒"],
+    calories: 320,
+    nutrition: { protein: 20, fat: 18, carbs: 12 },
+    tasteTags: ["川菜", "麻辣"]
+  },
+  {
+    name: "糖醋里脊",
+    ingredients: ["里脊肉", "淀粉", "糖", "醋"],
+    calories: 380,
+    nutrition: { protein: 22, fat: 16, carbs: 25 },
+    tasteTags: ["酸甜", "家常"]
+  }
   // ... 可继续扩展更多常见菜品
 ];
 
@@ -67,6 +102,22 @@ const userSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 const User = mongoose.model('User', userSchema);
+
+// 饮食记录模型
+const foodRecordSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  dishName: { type: String, required: true },
+  calories: { type: Number, required: true },
+  nutrition: {
+    protein: { type: Number, default: 0 },
+    fat: { type: Number, default: 0 },
+    carbs: { type: Number, default: 0 }
+  },
+  ingredients: { type: [String], default: [] },
+  date: { type: String, required: true }, // YYYY-MM-DD 格式
+  createdAt: { type: Date, default: Date.now }
+});
+const FoodRecord = mongoose.model('FoodRecord', foodRecordSchema);
 
 const JWT_SECRET = 'reciper_secret_key'; // 可放到 .env
 
@@ -437,6 +488,204 @@ app.post("/api/ai-user-goal", authMiddleware, async (req, res) => {
     }
   } catch (e) {
     return res.status(500).json({ error: "AI生成目标失败" });
+  }
+});
+
+// 食材识别API（前端调用的路径）
+app.post("/analyzeDish", async (req, res) => {
+  const { dishName } = req.body;
+  if (!dishName) return res.status(400).json({ error: "dishName 必填" });
+  
+  try {
+    // 1. 先查本地字典
+    const found = localDishDict.find(d => d.name === dishName);
+    if (found) {
+      return res.json({
+        success: true,
+        name: found.name,
+        ingredients: found.ingredients,
+        calories: found.calories,
+        nutrition: found.nutrition,
+        tasteTags: found.tasteTags
+      });
+    }
+    
+    // 2. 查不到用 AI 补全
+    const prompt = `请给出${dishName}的常见食材、热量、营养素（蛋白、脂肪、碳水）、口味标签，输出标准JSON：{\"name\":\"菜名\",\"ingredients\":[...],\"calories\":...,\"nutrition\":{\"protein\":..,\"fat\":..,\"carbs\":..},\"tasteTags\":[...]}`;
+    const messages = [
+      { role: "system", content: prompt }
+    ];
+    const aiResult = await fetchKimiCompletionsForJson(messages);
+    
+    if (aiResult && aiResult.name) {
+      return res.json({
+        success: true,
+        name: aiResult.name,
+        ingredients: aiResult.ingredients || [],
+        calories: aiResult.calories || 300,
+        nutrition: aiResult.nutrition || { protein: 12, fat: 10, carbs: 20 },
+        tasteTags: aiResult.tasteTags || ['家常']
+      });
+    } else {
+      return res.json({
+        success: false,
+        error: "未找到菜品信息"
+      });
+    }
+  } catch (e) {
+    console.error('食材识别错误:', e);
+    return res.json({
+      success: false,
+      error: "AI识别失败"
+    });
+  }
+});
+
+// 添加饮食记录API
+app.post("/addFoodRecord", authMiddleware, async (req, res) => {
+  const { dishName, calories, nutrition, ingredients, date } = req.body;
+  
+  if (!dishName || !calories || !date) {
+    return res.status(400).json({ 
+      success: false, 
+      error: "菜品名、热量和日期为必填项" 
+    });
+  }
+  
+  try {
+    const foodRecord = new FoodRecord({
+      userId: req.userId,
+      dishName,
+      calories,
+      nutrition: nutrition || { protein: 0, fat: 0, carbs: 0 },
+      ingredients: ingredients || [],
+      date
+    });
+    
+    await foodRecord.save();
+    
+    res.json({ 
+      success: true, 
+      message: "饮食记录添加成功",
+      record: foodRecord
+    });
+  } catch (error) {
+    console.error('保存饮食记录错误:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: "保存记录失败" 
+    });
+  }
+});
+
+// 获取用户统计数据API
+app.get("/getUserStats", authMiddleware, async (req, res) => {
+  try {
+    console.log('获取用户统计数据，用户ID:', req.userId);
+    
+    // 获取最近7天的记录
+    const dailyRecords = await FoodRecord.aggregate([
+      { $match: { userId: req.userId } },
+      { $group: {
+        _id: "$date",
+        totalCalories: { $sum: "$calories" },
+        totalProtein: { $sum: "$nutrition.protein" },
+        totalFat: { $sum: "$nutrition.fat" },
+        totalCarbs: { $sum: "$nutrition.carbs" }
+      }},
+      { $sort: { _id: 1 } },
+      { $limit: 7 }
+    ]);
+    
+    console.log('查询到的原始记录:', dailyRecords);
+    
+    // 格式化每日数据
+    const dailyStats = dailyRecords.map(record => ({
+      date: record._id,
+      calories: record.totalCalories
+    }));
+    
+    console.log('格式化后的每日数据:', dailyStats);
+    
+    // 计算本周总数据
+    const weekStats = dailyRecords.reduce((acc, record) => {
+      acc.calories += record.totalCalories;
+      acc.protein += record.totalProtein;
+      acc.fat += record.totalFat;
+      acc.carbs += record.totalCarbs;
+      return acc;
+    }, { calories: 0, protein: 0, fat: 0, carbs: 0 });
+    
+    console.log('周统计数据:', weekStats);
+    
+    res.json({
+      success: true,
+      dailyStats,
+      weekStats
+    });
+  } catch (error) {
+    console.error('获取统计数据错误:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: "获取统计数据失败" 
+    });
+  }
+});
+
+// 获取用户饮食记录列表API
+app.get("/getFoodRecords", authMiddleware, async (req, res) => {
+  try {
+    console.log('获取用户饮食记录，用户ID:', req.userId);
+    
+    const records = await FoodRecord.find({ userId: req.userId })
+      .sort({ date: -1, createdAt: -1 })
+      .limit(20); // 限制返回最近20条记录
+    
+    console.log('查询到的饮食记录:', records);
+    
+    res.json({
+      success: true,
+      records: records
+    });
+  } catch (error) {
+    console.error('获取饮食记录错误:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: "获取饮食记录失败" 
+    });
+  }
+});
+
+// 删除饮食记录API
+app.delete("/deleteFoodRecord/:recordId", authMiddleware, async (req, res) => {
+  try {
+    const { recordId } = req.params;
+    console.log('删除饮食记录，记录ID:', recordId, '用户ID:', req.userId);
+    
+    // 确保只能删除自己的记录
+    const record = await FoodRecord.findOne({ _id: recordId, userId: req.userId });
+    
+    if (!record) {
+      return res.status(404).json({ 
+        success: false, 
+        error: "记录不存在或无权限删除" 
+      });
+    }
+    
+    await FoodRecord.findByIdAndDelete(recordId);
+    
+    console.log('饮食记录删除成功');
+    
+    res.json({
+      success: true,
+      message: "饮食记录删除成功"
+    });
+  } catch (error) {
+    console.error('删除饮食记录错误:', error);
+    res.status(500).json({ 
+      success: false, 
+      error: "删除饮食记录失败" 
+    });
   }
 });
 

@@ -5,7 +5,7 @@ import { ActivityIndicator, Animated, Dimensions, RefreshControl, ScrollView, St
 import { BarChart, LineChart } from 'react-native-chart-kit';
 
 const screenWidth = Dimensions.get('window').width - 40;
-const API_BASE = 'http://172.18.192.1:3001';
+const API_BASE = 'http://30.201.212.95:3001';
 
 export default function GoalScreen(props) {
   const [aiGoalLoading, setAIGoalLoading] = useState(false);
@@ -27,12 +27,10 @@ export default function GoalScreen(props) {
   const [autoInfo, setAutoInfo] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [records, setRecords] = useState([
-    { date: '2024-07-25', name: '番茄炒蛋', calories: 300, nutrition: { protein: 12, fat: 10, carbs: 20 } },
-    { date: '2024-07-25', name: '水煮鱼', calories: 400, nutrition: { protein: 30, fat: 15, carbs: 5 } },
-  ]);
   const [statData, setStatData] = useState([]);
   const [statDataLoading, setStatDataLoading] = useState(false);
+  const [foodRecords, setFoodRecords] = useState([]);
+  const [recordsLoading, setRecordsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState({ age: 25, gender: '男', height: 175, weight: 70, goalTags: ['减重', '健康'] });
   const [goal, setGoal] = useState({ currentWeight: 70, targetWeight: 65 });
@@ -80,6 +78,7 @@ export default function GoalScreen(props) {
         return;
       }
 
+      console.log('正在获取用户统计数据...');
       const response = await fetch(`${API_BASE}/getUserStats`, {
         method: 'GET',
         headers: {
@@ -88,12 +87,16 @@ export default function GoalScreen(props) {
         },
       });
 
+      console.log('响应状态:', response.status);
       if (response.ok) {
         const data = await response.json();
+        console.log('获取到的数据:', data);
         if (data.dailyStats) {
+          console.log('设置每日统计数据:', data.dailyStats);
           setStatData(data.dailyStats);
         }
         if (data.weekStats) {
+          console.log('设置周统计数据:', data.weekStats);
           setWeekStats(data.weekStats);
         }
       } else {
@@ -106,10 +109,88 @@ export default function GoalScreen(props) {
     }
   };
 
+  // 获取饮食记录列表
+  const fetchFoodRecords = async () => {
+    try {
+      setRecordsLoading(true);
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        console.log('用户未登录，无法获取饮食记录');
+        return;
+      }
+
+      console.log('正在获取饮食记录...');
+      console.log('API地址:', `${API_BASE}/getFoodRecords`);
+      const response = await fetch(`${API_BASE}/getFoodRecords`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      console.log('饮食记录响应状态:', response.status);
+      if (response.ok) {
+        const data = await response.json();
+        console.log('获取到的饮食记录:', data);
+        if (data.success && data.records) {
+          console.log('设置饮食记录到状态:', data.records);
+          setFoodRecords(data.records);
+        } else {
+          console.log('API返回数据格式不正确:', data);
+        }
+      } else {
+        console.log('获取饮食记录失败，状态码:', response.status);
+        const errorText = await response.text();
+        console.log('错误响应:', errorText);
+      }
+    } catch (error) {
+      console.error('获取饮食记录错误:', error);
+    } finally {
+      setRecordsLoading(false);
+    }
+  };
+
+  // 删除饮食记录
+  const deleteFoodRecord = async (recordId) => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        console.log('用户未登录，无法删除记录');
+        return;
+      }
+
+      console.log('正在删除饮食记录:', recordId);
+      const response = await fetch(`${API_BASE}/deleteFoodRecord/${recordId}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      console.log('删除响应状态:', response.status);
+      if (response.ok) {
+        const data = await response.json();
+        console.log('删除结果:', data);
+        if (data.success) {
+          // 删除成功后重新获取记录和统计数据
+          await fetchFoodRecords();
+          await fetchUserStats();
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+      } else {
+        console.log('删除饮食记录失败');
+      }
+    } catch (error) {
+      console.error('删除饮食记录错误:', error);
+    }
+  };
+
   // 下拉刷新处理
   const onRefresh = async () => {
     setRefreshing(true);
-    await fetchUserStats();
+    await Promise.all([fetchUserStats(), fetchFoodRecords()]);
     setRefreshing(false);
   };
 
@@ -145,6 +226,7 @@ export default function GoalScreen(props) {
   // 组件加载时获取统计数据
   useEffect(() => {
     fetchUserStats();
+    fetchFoodRecords();
   }, []);
 
   function handleGoalSave() {
@@ -222,6 +304,8 @@ export default function GoalScreen(props) {
     const saveRecord = async () => {
       try {
         const token = await AsyncStorage.getItem('token');
+        console.log('准备保存饮食记录:', recordData);
+        console.log('API地址:', `${API_BASE}/addFoodRecord`);
         
         // 调用API保存记录
         const response = await fetch(`${API_BASE}/addFoodRecord`, {
@@ -233,22 +317,19 @@ export default function GoalScreen(props) {
           body: JSON.stringify(recordData),
         });
         
+        console.log('保存记录响应状态:', response.status);
         const data = await response.json();
+        console.log('保存记录响应数据:', data);
         
         if (data.success) {
-          // 保存成功，更新本地状态
-          setRecords([...records, {
-            date: recordData.date,
-            name: dishName,
-            calories: recordData.calories,
-            nutrition: recordData.nutrition
-          }]);
+          // 保存成功，清空表单
           setDishName('');
           setAutoInfo(null);
           
           // 保存记录后刷新统计数据
           setTimeout(() => {
             fetchUserStats();
+            fetchFoodRecords();
           }, 500);
         } else {
           setError(data.error || '保存失败，请重试');
@@ -515,22 +596,36 @@ export default function GoalScreen(props) {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>饮食记录</Text>
-          {records.length === 0 ? (
+          {recordsLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#4299E1" />
+              <Text style={styles.loadingText}>加载中...</Text>
+            </View>
+          ) : foodRecords.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>暂无记录</Text>
             </View>
           ) : (
             <View style={styles.recordsContainer}>
-            {records.map((r, i) => (
-              <View key={i} style={styles.recordRow}>
-                  <Text style={styles.recordDate}>{r.date}</Text>
-                  <Text style={styles.recordName}>{r.name}</Text>
-                  <View style={[styles.recordCalories, { backgroundColor: getColor(i) }]}>
-                    <Text style={styles.recordCaloriesText}>{r.calories} kcal</Text>
+            {foodRecords.map((record, i) => (
+              <View key={record._id} style={styles.recordRow}>
+                  <View style={styles.recordInfo}>
+                    <Text style={styles.recordDate}>{record.date}</Text>
+                    <Text style={styles.recordName}>{record.dishName}</Text>
+                    <View style={[styles.recordCalories, { backgroundColor: getColor(i) }]}>
+                      <Text style={styles.recordCaloriesText}>{record.calories} kcal</Text>
+                    </View>
+                    <Text style={styles.recordNutrition}>
+                      蛋白{record.nutrition?.protein || 0}g 脂肪{record.nutrition?.fat || 0}g 碳水{record.nutrition?.carbs || 0}g
+                    </Text>
                   </View>
-                  <Text style={styles.recordNutrition}>
-                    蛋白{r.nutrition?.protein}g 脂肪{r.nutrition?.fat}g 碳水{r.nutrition?.carbs}g
-                  </Text>
+                  <TouchableOpacity 
+                    style={styles.deleteButton}
+                    onPress={() => deleteFoodRecord(record._id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.deleteButtonText}>🗑️</Text>
+                  </TouchableOpacity>
               </View>
             ))}
           </View>
@@ -1143,6 +1238,12 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  recordInfo: {
+    flex: 1,
   },
   recordDate: {
     color: '#718096',
@@ -1171,6 +1272,13 @@ const styles = StyleSheet.create({
     color: '#4A5568',
     fontSize: 14,
     lineHeight: 20,
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  deleteButtonText: {
+    fontSize: 20,
+    color: '#E53E3E',
   },
   chartContainer: {
     alignItems: 'center',

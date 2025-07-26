@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 const API_BASE = 'http://30.201.212.95:3001';
 
@@ -144,7 +144,11 @@ export default function LoginScreen() {
     <View style={styles.container}>
       <View style={styles.contentContainer}>
         <View style={styles.headerSection}>
-          <Text style={styles.headerIcon}>🍽️</Text>
+          <Image 
+            source={require('../assets/images/logo.png')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
           <Text style={styles.title}>ℜ𝔢𝔠𝔦𝔭𝔢𝔯</Text>
           <Text style={styles.subtitle}>
             {displayText}
@@ -251,8 +255,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 48,
   },
-  headerIcon: {
-    fontSize: 64,
+  headerLogo: {
+    width: 100,
+    height: 100,
+    marginBottom: 16,
+  },
+  headerLogo: {
+    width: 100,
+    height: 100,
     marginBottom: 16,
   },
   title: { 

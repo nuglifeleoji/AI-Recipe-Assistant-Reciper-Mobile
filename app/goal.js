@@ -1,10 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { BarChart, LineChart } from 'react-native-chart-kit';
 
 const screenWidth = Dimensions.get('window').width - 40;
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = 'http://172.18.192.1:3001';
 
 export default function GoalScreen(props) {
   const [aiGoalLoading, setAIGoalLoading] = useState(false);
@@ -19,10 +20,6 @@ export default function GoalScreen(props) {
   const fatScale = useRef(new Animated.Value(1)).current;
   const proteinScale = useRef(new Animated.Value(1)).current;
   
-  // 位置动画值
-  const carbPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const fatPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const proteinPosition = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [weekStats, setWeekStats] = useState({ protein: 500, fat: 250, carbs: 1400, calories: 14000 });
   const [targetIntake, setTargetIntake] = useState({ protein: 120, fat: 60, carbs: 300, targetCalories: 2200 });
   const [favorites, setFavorites] = useState(['番茄炒蛋', '水煮鱼', '牛肉面']);
@@ -34,15 +31,9 @@ export default function GoalScreen(props) {
     { date: '2024-07-25', name: '番茄炒蛋', calories: 300, nutrition: { protein: 12, fat: 10, carbs: 20 } },
     { date: '2024-07-25', name: '水煮鱼', calories: 400, nutrition: { protein: 30, fat: 15, carbs: 5 } },
   ]);
-  const [statData, setStatData] = useState([
-    { date: '7-19', calories: 1800 },
-    { date: '7-20', calories: 2000 },
-    { date: '7-21', calories: 2100 },
-    { date: '7-22', calories: 1900 },
-    { date: '7-23', calories: 2200 },
-    { date: '7-24', calories: 1700 },
-    { date: '7-25', calories: 1800 },
-  ]);
+  const [statData, setStatData] = useState([]);
+  const [statDataLoading, setStatDataLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [profile, setProfile] = useState({ age: 25, gender: '男', height: 175, weight: 70, goalTags: ['减重', '健康'] });
   const [goal, setGoal] = useState({ currentWeight: 70, targetWeight: 65 });
   const [infoAlert, setInfoAlert] = useState('');
@@ -79,6 +70,49 @@ export default function GoalScreen(props) {
     return Math.max(0.6, Math.min(1.4, 0.8 + ratio * 0.6));
   }
 
+  // 获取用户统计数据
+  const fetchUserStats = async () => {
+    try {
+      setStatDataLoading(true);
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        console.log('用户未登录，使用默认数据');
+        return;
+      }
+
+      const response = await fetch(`${API_BASE}/getUserStats`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.dailyStats) {
+          setStatData(data.dailyStats);
+        }
+        if (data.weekStats) {
+          setWeekStats(data.weekStats);
+        }
+      } else {
+        console.log('获取统计数据失败，使用默认数据');
+      }
+    } catch (error) {
+      console.error('获取统计数据错误:', error);
+    } finally {
+      setStatDataLoading(false);
+    }
+  };
+
+  // 下拉刷新处理
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchUserStats();
+    setRefreshing(false);
+  };
+
   // 更新小球动画
   useEffect(() => {
     const carbTargetScale = getBallScale(todayStats.carbs, targetIntake.carbs);
@@ -106,134 +140,11 @@ export default function GoalScreen(props) {
         friction: 8,
       }),
     ]).start();
-
-    // 撞击感反馈
-    if (todayStats.carbs > 0 || todayStats.fat > 0 || todayStats.protein > 0) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
   }, [todayStats, targetIntake]);
 
-  // 小球运动动画
+  // 组件加载时获取统计数据
   useEffect(() => {
-    let animationId;
-    let lastCollisionTime = 0;
-    
-    // 初始位置分开设置 - 更分散
-    const initialPositions = {
-      carb: { x: -8, y: -8 },
-      fat: { x: 8, y: -8 },
-      protein: { x: 0, y: 8 }
-    };
-    
-    let lastPositions = { ...initialPositions };
-    
-    // 设置初始位置
-    carbPosition.setValue(initialPositions.carb);
-    fatPosition.setValue(initialPositions.fat);
-    proteinPosition.setValue(initialPositions.protein);
-    
-    const animate = () => {
-      // 更新小球位置 - 运动更慢，范围更小
-      const newPositions = {
-        carb: {
-          x: lastPositions.carb.x + (Math.random() - 0.5) * 0.3, // 进一步减小运动幅度
-          y: lastPositions.carb.y + (Math.random() - 0.5) * 0.3
-        },
-        fat: {
-          x: lastPositions.fat.x + (Math.random() - 0.5) * 0.3,
-          y: lastPositions.fat.y + (Math.random() - 0.5) * 0.3
-        },
-        protein: {
-          x: lastPositions.protein.x + (Math.random() - 0.5) * 0.3,
-          y: lastPositions.protein.y + (Math.random() - 0.5) * 0.3
-        }
-      };
-
-      // 边界检测 - 缩小范围
-      const clampPosition = (pos) => ({
-        x: Math.max(-12, Math.min(12, pos.x)),
-        y: Math.max(-12, Math.min(12, pos.y))
-      });
-
-      // 碰撞检测 - 更严格的检测
-      const checkCollision = (pos1, pos2) => {
-        const distance = Math.sqrt((pos1.x - pos2.x) ** 2 + (pos1.y - pos2.y) ** 2);
-        return distance < 40; // 增加碰撞距离，确保分离
-      };
-
-      // 应用边界限制
-      let finalPositions = {
-        carb: clampPosition(newPositions.carb),
-        fat: clampPosition(newPositions.fat),
-        protein: clampPosition(newPositions.protein)
-      };
-
-      // 碰撞检测和反弹
-      let collisionDetected = false;
-      const currentTime = Date.now();
-      
-      if (checkCollision(finalPositions.carb, finalPositions.fat)) {
-        collisionDetected = true;
-        // 反弹逻辑 - 强制分离到更远距离
-        const midX = (finalPositions.carb.x + finalPositions.fat.x) / 2;
-        const midY = (finalPositions.carb.y + finalPositions.fat.y) / 2;
-        finalPositions.carb = { x: midX - 25, y: midY - 25 };
-        finalPositions.fat = { x: midX + 25, y: midY + 25 };
-      }
-      
-      if (checkCollision(finalPositions.carb, finalPositions.protein)) {
-        collisionDetected = true;
-        const midX = (finalPositions.carb.x + finalPositions.protein.x) / 2;
-        const midY = (finalPositions.carb.y + finalPositions.protein.y) / 2;
-        finalPositions.carb = { x: midX - 25, y: midY - 25 };
-        finalPositions.protein = { x: midX + 25, y: midY + 25 };
-      }
-      
-      if (checkCollision(finalPositions.fat, finalPositions.protein)) {
-        collisionDetected = true;
-        const midX = (finalPositions.fat.x + finalPositions.protein.x) / 2;
-        const midY = (finalPositions.fat.y + finalPositions.protein.y) / 2;
-        finalPositions.fat = { x: midX - 25, y: midY - 25 };
-        finalPositions.protein = { x: midX + 25, y: midY + 25 };
-      }
-
-      // 应用新位置 - 更慢的动画
-      Animated.parallel([
-        Animated.timing(carbPosition, {
-          toValue: finalPositions.carb,
-          duration: 300, // 增加动画时长
-          useNativeDriver: true,
-        }),
-        Animated.timing(fatPosition, {
-          toValue: finalPositions.fat,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-        Animated.timing(proteinPosition, {
-          toValue: finalPositions.protein,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // 碰撞击打感 - 限制频率
-      if (collisionDetected && currentTime - lastCollisionTime > 1000) { // 1秒内只能触发一次
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        lastCollisionTime = currentTime;
-      }
-
-      lastPositions = finalPositions;
-      animationId = requestAnimationFrame(animate);
-    };
-
-    // 降低动画帧率
-    const intervalId = setInterval(animate, 100); // 每100ms更新一次，而不是60fps
-
-    return () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-      }
-    };
+    fetchUserStats();
   }, []);
 
   function handleGoalSave() {
@@ -242,29 +153,130 @@ export default function GoalScreen(props) {
 
   function handleAutoComplete() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setAutoInfo({
-      name: dishName,
-      ingredients: ['鸡蛋', '番茄'],
-      calories: 300,
-      nutrition: { protein: 12, fat: 10, carbs: 20 },
-      tasteTags: ['家常', '清淡']
+    setLoading(true);
+    setError('');
+    
+    // 调用API获取真实的食材识别结果
+    fetch(`${API_BASE}/analyzeDish`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        dishName: dishName
+      }),
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        setAutoInfo({
+          name: dishName,
+          ingredients: data.ingredients || ['未知食材'],
+          calories: data.calories || 300,
+          nutrition: data.nutrition || { protein: 12, fat: 10, carbs: 20 },
+          tasteTags: data.tasteTags || ['家常']
+        });
+      } else {
+        // 如果API失败，使用默认数据
+        setAutoInfo({
+          name: dishName,
+          ingredients: ['食材识别中...'],
+          calories: 300,
+          nutrition: { protein: 12, fat: 10, carbs: 20 },
+          tasteTags: ['家常']
+        });
+      }
+    })
+    .catch(error => {
+      console.error('食材识别错误:', error);
+      setError('食材识别失败，请稍后重试');
+      // 使用默认数据
+      setAutoInfo({
+        name: dishName,
+        ingredients: ['识别失败'],
+        calories: 300,
+        nutrition: { protein: 12, fat: 10, carbs: 20 },
+        tasteTags: ['家常']
+      });
+    })
+    .finally(() => {
+      setLoading(false);
     });
   }
 
   function handleSave() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setRecords([...records, {
-      date: '2024-07-25',
-      name: dishName,
-      calories: 300,
-      nutrition: { protein: 12, fat: 10, carbs: 20 }
-    }]);
-    setDishName('');
-    setAutoInfo(null);
+    setLoading(true);
+    setError('');
+    
+    // 准备要保存的数据
+    const recordData = {
+      dishName: dishName,
+      calories: autoInfo?.calories || 300,
+      nutrition: autoInfo?.nutrition || { protein: 12, fat: 10, carbs: 20 },
+      ingredients: autoInfo?.ingredients || ['未知食材'],
+      date: new Date().toISOString().split('T')[0] // 当前日期 YYYY-MM-DD
+    };
+    
+    // 异步获取token并保存记录
+    const saveRecord = async () => {
+      try {
+        const token = await AsyncStorage.getItem('token');
+        
+        // 调用API保存记录
+        const response = await fetch(`${API_BASE}/addFoodRecord`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+          body: JSON.stringify(recordData),
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          // 保存成功，更新本地状态
+          setRecords([...records, {
+            date: recordData.date,
+            name: dishName,
+            calories: recordData.calories,
+            nutrition: recordData.nutrition
+          }]);
+          setDishName('');
+          setAutoInfo(null);
+          
+          // 保存记录后刷新统计数据
+          setTimeout(() => {
+            fetchUserStats();
+          }, 500);
+        } else {
+          setError(data.error || '保存失败，请重试');
+        }
+      } catch (error) {
+        console.error('保存记录错误:', error);
+        setError('网络错误，请检查网络连接');
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    saveRecord();
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+    <ScrollView 
+      style={styles.container} 
+      contentContainerStyle={{ paddingBottom: 32 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          colors={['#4299E1']}
+          tintColor="#4299E1"
+        />
+      }
+    >
       <View style={styles.contentContainer}>
         <View style={styles.headerSection}>
           <Text style={styles.title}>营养目标</Text>
@@ -358,19 +370,13 @@ export default function GoalScreen(props) {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>今日热量摄入</Text>
           <View style={styles.nutritionCard}>
-            <View style={styles.calorieCircle}>
-              <Text style={styles.calorieText}>{todayCalories}</Text>
-              <Text style={styles.calorieUnit}>kcal</Text>
-            </View>
             <View style={styles.macroBalls}>
               <Animated.View style={[
                 styles.macroBall, 
                 styles.carbBall, 
                 { 
                   transform: [
-                    { scale: carbScale },
-                    { translateX: carbPosition.x },
-                    { translateY: carbPosition.y }
+                    { scale: carbScale }
                   ] 
                 }
               ]}>
@@ -381,9 +387,7 @@ export default function GoalScreen(props) {
                 styles.fatBall, 
                 { 
                   transform: [
-                    { scale: fatScale },
-                    { translateX: fatPosition.x },
-                    { translateY: fatPosition.y }
+                    { scale: fatScale }
                   ] 
                 }
               ]}>
@@ -394,14 +398,16 @@ export default function GoalScreen(props) {
                 styles.proteinBall, 
                 { 
                   transform: [
-                    { scale: proteinScale },
-                    { translateX: proteinPosition.x },
-                    { translateY: proteinPosition.y }
+                    { scale: proteinScale }
                   ] 
                 }
               ]}>
                 <Text style={styles.ballText}>{todayStats.protein}g</Text>
               </Animated.View>
+            </View>
+            <View style={styles.calorieInfo}>
+              <Text style={styles.calorieText}>{todayCalories}</Text>
+              <Text style={styles.calorieUnit}>kcal</Text>
             </View>
           </View>
           <View style={styles.legend}>
@@ -494,12 +500,15 @@ export default function GoalScreen(props) {
                 <Text style={styles.autoInfoValue}>{autoInfo.tasteTags?.join(', ')}</Text>
               </View>
               <TouchableOpacity 
-                style={styles.confirmBtn} 
+                style={[styles.confirmBtn, loading && styles.confirmBtnDisabled]} 
                 onPress={handleSave}
+                disabled={loading}
                 activeOpacity={0.8}
               >
-                <Text style={styles.confirmBtnText}>确认添加</Text>
-            </TouchableOpacity>
+                <Text style={styles.confirmBtnText}>
+                  {loading ? '保存中...' : '确认添加'}
+                </Text>
+              </TouchableOpacity>
           </View>
         )}
       </View>
@@ -530,26 +539,32 @@ export default function GoalScreen(props) {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>每日热量摄入趋势</Text>
-          {statData.length === 0 ? (
+          {statDataLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#4299E1" />
+              <Text style={styles.loadingText}>加载中...</Text>
+            </View>
+          ) : statData.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyText}>暂无数据</Text>
+              <Text style={styles.emptySubtext}>添加饮食记录后这里会显示趋势图</Text>
             </View>
           ) : (
             <View style={styles.chartContainer}>
-          <LineChart
-            data={{
-              labels: statData.map(d => d.date),
-              datasets: [{ data: statData.map(d => d.calories) }]
-            }}
-            width={screenWidth}
-            height={200}
-            chartConfig={chartConfig}
-            bezier
+              <LineChart
+                data={{
+                  labels: statData.map(d => d.date),
+                  datasets: [{ data: statData.map(d => d.calories) }]
+                }}
+                width={screenWidth}
+                height={200}
+                chartConfig={chartConfig}
+                bezier
                 style={styles.chart}
-          />
+              />
             </View>
-        )}
-      </View>
+          )}
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>本周三大营养素摄入 vs 目标</Text>
@@ -673,9 +688,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7FAFC',
     borderRadius: 20,
     padding: 24,
-    flexDirection: 'row',
+    flexDirection: 'column',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: {
       width: 0,
@@ -684,6 +699,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 4,
+    minHeight: 200,
+  },
+  calorieInfo: {
+    alignItems: 'center',
+    marginTop: 16,
   },
   calorieCircle: {
     width: 80,
@@ -712,18 +732,17 @@ const styles = StyleSheet.create({
     marginTop: -2,
   },
   macroBalls: {
-    flexDirection: 'column',
-    gap: 12,
-    height: 160,
-    width: 120,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
     alignItems: 'center',
-    position: 'relative',
+    height: 120,
+    width: '100%',
+    paddingHorizontal: 20,
   },
   macroBall: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -734,7 +753,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 4,
     elevation: 3,
-    position: 'absolute',
   },
   carbBall: {
     backgroundColor: '#48BB78',
@@ -747,7 +765,7 @@ const styles = StyleSheet.create({
   },
   ballText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '700',
   },
   legend: {
@@ -880,6 +898,21 @@ const styles = StyleSheet.create({
     color: '#A0AEC0',
     fontSize: 14,
     textAlign: 'center',
+  },
+  emptySubtext: {
+    color: '#CBD5E0',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  loadingText: {
+    color: '#718096',
+    fontSize: 14,
+    marginTop: 12,
   },
   goalInputContainer: {
     flexDirection: 'row',
@@ -1080,17 +1113,21 @@ const styles = StyleSheet.create({
   confirmBtn: {
     backgroundColor: '#4299E1',
     borderRadius: 12,
-    paddingVertical: 16,
+    paddingVertical: 12,
     alignItems: 'center',
     marginTop: 16,
     shadowColor: '#4299E1',
     shadowOffset: {
       width: 0,
-      height: 4,
+      height: 2,
     },
     shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowRadius: 6,
     elevation: 6,
+  },
+  confirmBtnDisabled: {
+    backgroundColor: '#A0AEC0',
+    shadowOpacity: 0.1,
   },
   confirmBtnText: {
     color: '#FFFFFF',

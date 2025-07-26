@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = 'http://172.18.192.1:3001';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -117,19 +117,49 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     
     try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 增加到30秒超时
+      
+      console.log('Attempting to connect to:', `${API_BASE}/api/auth/${isRegister ? 'register' : 'login'}`);
+      
       const res = await fetch(`${API_BASE}/api/auth/${isRegister ? 'register' : 'login'}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isRegister ? { email, password, nickname } : { email, password })
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(isRegister ? { email, password, nickname } : { email, password }),
+        signal: controller.signal
       });
+      
+      clearTimeout(timeoutId);
+      
+      console.log('Response status:', res.status);
+      
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
       const data = await res.json();
-      if (data.error) setError(data.error);
-      else {
+      console.log('Response data:', data);
+      
+      if (data.error) {
+        setError(data.error);
+      } else {
         await AsyncStorage.setItem('token', data.token);
         router.replace('/');
       }
-    } catch {
-      setError('网络错误');
+    } catch (error) {
+      console.error('Login error:', error);
+      if (error.name === 'AbortError') {
+        setError('请求超时，请检查网络连接');
+      } else if (error.message.includes('Network request failed')) {
+        setError('网络连接失败，请检查网络设置');
+      } else if (error.message.includes('fetch')) {
+        setError('无法连接到服务器，请检查网络');
+      } else {
+        setError(`网络错误: ${error.message}`);
+      }
     }
     setLoading(false);
   };

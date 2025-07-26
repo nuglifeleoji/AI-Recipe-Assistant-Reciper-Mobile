@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useRef, useState } from 'react';
 import { Animated, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = 'http://172.18.192.1:3001';
 const { width: screenWidth } = Dimensions.get('window');
 
 // AI生成动画组件

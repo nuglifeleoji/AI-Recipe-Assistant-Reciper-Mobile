@@ -71,7 +71,6 @@ export default function ProfileScreen() {
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.contentContainer}>
         <View style={styles.headerSection}>
-          <Text style={styles.headerIcon}>👤</Text>
           <Text style={styles.title}>我的饮食画像</Text>
           <Text style={styles.subtitle}>完善信息获得更精准推荐</Text>
         </View>
@@ -338,16 +337,16 @@ const styles = StyleSheet.create({
   headerSection: {
     alignItems: 'center',
     marginBottom: 32,
-    paddingVertical: 20,
-  },
-  headerIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 20,
   },
   title: { 
-    fontSize: 28, 
+    fontSize: 20, 
     fontWeight: '700', 
-    color: '#2D3748', 
+    color: '#1C1C1E', 
+    textAlign: 'center',
+    fontFamily: 'System',
+    letterSpacing: 0.5,
     marginBottom: 8 
   },
   subtitle: {

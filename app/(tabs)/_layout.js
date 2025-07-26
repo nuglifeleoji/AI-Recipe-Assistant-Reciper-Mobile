@@ -1,79 +1,137 @@
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import { Tabs, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, useColorScheme } from 'react-native';
+
+
+function TabBarIcon({ name, focused, size = 28 }) {
+  return (
+    <Ionicons
+      name={name}
+      size={focused ? size + 4 : size}
+      color={focused ? '#2D3748' : '#A0AEC0'}
+      style={{
+        opacity: focused ? 1 : 0.6,
+        transform: [{ scale: focused ? 1.1 : 1 }]
+      }}
+    />
+  );
+}
 
 export default function TabLayout() {
-  const [nickname, setNickname] = useState('');
-  const [email, setEmail] = useState('');
+  const colorScheme = useColorScheme();
   const router = useRouter();
 
-  useEffect(() => {
-    // 登录后自动记忆用户信息
-    const loadUserInfo = async () => {
-      try {
-        const profileStr = await AsyncStorage.getItem('userProfile');
-        const token = await AsyncStorage.getItem('token');
-        if (!token) return; // 未登录不显示
-        let profile = {};
-        if (profileStr) profile = JSON.parse(profileStr);
-        setNickname(profile.nickname || '');
-        setEmail(profile.email || '');
-      } catch {
-        setNickname('');
-        setEmail('');
-      }
-    };
-    loadUserInfo();
-  }, []);
-
-  const handleLogout = async () => {
-    await AsyncStorage.removeItem('token');
-    await AsyncStorage.removeItem('userProfile');
-    router.replace('/login');
+  const handleTabPress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  // 登录后无论昵称是否为空都不显示'未登录'，无昵称时显示邮箱或'用户'
-  const displayName = nickname || email || '用户';
+  const handleLogout = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('userProfile');
+      router.replace('/login');
+    } catch (error) {
+      console.error('Logout error:', error);
+    }
+  };
 
   return (
     <>
-      <View style={styles.headerBox}>
-        <View style={{ flex: 1 }} />
-        <View style={styles.userBox}>
-          <Text style={styles.nickname}>{displayName}</Text>
-          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-            <Text style={styles.logoutText}>退出</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-      <Tabs
-        screenOptions={({ route }) => ({
-          tabBarIcon: ({ color, size }) => {
-            let icon = '';
-            if (route.name === 'index') icon = '🍽️';
-            else if (route.name === 'profile') icon = '👤';
-            else if (route.name === 'goal') icon = '🎯';
-            else if (route.name === 'canieat') icon = '🤔';
-            return <Text style={{ fontSize: 22 }}>{icon}</Text>;
-          },
-          tabBarActiveTintColor: '#f472b6',
-          tabBarInactiveTintColor: '#aaa',
-        })}
+      {/* 退出按钮 */}
+      <TouchableOpacity 
+        style={styles.logoutButton} 
+        onPress={handleLogout}
+        activeOpacity={0.8}
       >
-        <Tabs.Screen name="index" options={{ title: '推荐' }} />
-        <Tabs.Screen name="profile" options={{ title: '画像' }} />
-        <Tabs.Screen name="goal" options={{ title: '目标' }} />
-        <Tabs.Screen name="canieat" options={{ title: '能吃吗' }} />
+        <Ionicons name="arrow-forward" size={24} color="#E53E3E" />
+      </TouchableOpacity>
+
+      <Tabs
+        screenOptions={{
+          tabBarActiveTintColor: '#2D3748',
+          tabBarInactiveTintColor: '#A0AEC0',
+          tabBarStyle: {
+            backgroundColor: '#FFFFFF',
+            borderTopWidth: 1,
+            borderTopColor: '#E2E8F0',
+            height: 80,
+            paddingBottom: 12,
+            paddingTop: 12,
+            shadowColor: '#000',
+            shadowOffset: {
+              width: 0,
+              height: -2,
+            },
+            shadowOpacity: 0.1,
+            shadowRadius: 8,
+            elevation: 8,
+          },
+          tabBarLabelStyle: {
+            display: 'none',
+          },
+          headerShown: false,
+        }}
+        screenListeners={{
+          tabPress: handleTabPress,
+        }}
+      >
+        <Tabs.Screen
+          name="index"
+          options={{
+            title: '',
+            tabBarIcon: ({ focused }) => <TabBarIcon name="restaurant" focused={focused} />,
+          }}
+        />
+        <Tabs.Screen
+          name="canieat"
+          options={{
+            title: '',
+            tabBarIcon: ({ focused }) => <TabBarIcon name="help-circle" focused={focused} />,
+          }}
+        />
+        <Tabs.Screen
+          name="goal"
+          options={{
+            title: '',
+            tabBarIcon: ({ focused }) => <TabBarIcon name="trophy" focused={focused} />,
+          }}
+        />
+        <Tabs.Screen
+          name="profile"
+          options={{
+            title: '',
+            tabBarIcon: ({ focused }) => <TabBarIcon name="person" focused={focused} />,
+          }}
+        />
       </Tabs>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  headerBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 36, paddingBottom: 8, backgroundColor: '#fff', zIndex: 10 },
-  userBox: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  nickname: { color: '#f472b6', fontWeight: 'bold', fontSize: 16, marginRight: 8 },
-  logoutBtn: { backgroundColor: '#f3f4f6', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
-  logoutText: { color: '#ef4444', fontWeight: 'bold', fontSize: 15 },
+  logoutButton: {
+    position: 'absolute',
+    top: 50,
+    right: 20,
+    zIndex: 1000,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
 }); 

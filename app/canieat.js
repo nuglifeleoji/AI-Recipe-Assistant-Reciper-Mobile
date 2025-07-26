@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
@@ -23,7 +24,12 @@ export default function CanIEat({ user }) {
   }, []);
 
   const handleCheck = async () => {
-    setLoading(true); setError(''); setResult(null); Keyboard.dismiss();
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setLoading(true); 
+    setError(''); 
+    setResult(null); 
+    Keyboard.dismiss();
+    
     try {
       const token = await AsyncStorage.getItem('token');
       const res = await fetch(`${API_BASE}/canieat`, {
@@ -42,35 +48,79 @@ export default function CanIEat({ user }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>🤔 我能吃这个吗？</Text>
-      <Text style={styles.desc}>请输入你想吃的菜品，AI会结合你的饮食画像和目标，分析是否适合，并给出替代建议。</Text>
-      <View style={styles.inputRow}>
-        <TextInput
-          style={styles.input}
-          value={dish}
-          onChangeText={setDish}
-          placeholder="如：烤肉、蛋糕、火锅..."
-          editable={!loading}
-          returnKeyType="done"
-        />
-        <TouchableOpacity style={[styles.button, (!dish || loading) && styles.buttonDisabled]} onPress={handleCheck} disabled={!dish || loading}>
-          <Text style={styles.buttonText}>{loading ? '分析中...' : '分析'}</Text>
-        </TouchableOpacity>
-      </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {loading && <ActivityIndicator color="#22c55e" style={{ marginTop: 8 }} />}
-      {result && (
-        <View style={styles.resultBox}>
-          <Text style={styles.resultTitle}>AI分析结果</Text>
-          <Text style={styles.analysis}>{result.analysis}</Text>
-          {result.suggest ? <Text style={styles.suggest}>可替代食物建议：{result.suggest}</Text> : null}
-          {result.quote && (
-            <View style={styles.quoteBox}>
-              <Text style={styles.quote}>“{result.quote}”</Text>
+      <View style={styles.contentContainer}>
+        <View style={styles.headerSection}>
+          <Text style={styles.headerIcon}>🤔</Text>
+          <Text style={styles.title}>我能吃这个吗？</Text>
+          <Text style={styles.subtitle}>AI智能分析，个性化建议</Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>食物分析</Text>
+          <Text style={styles.description}>
+            请输入你想吃的菜品，AI会结合你的饮食画像和目标，分析是否适合，并给出替代建议。
+          </Text>
+          
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={styles.input}
+              value={dish}
+              onChangeText={setDish}
+              placeholder="如：烤肉、蛋糕、火锅..."
+              placeholderTextColor="#A0AEC0"
+              editable={!loading}
+              returnKeyType="done"
+            />
+            <TouchableOpacity 
+              style={[styles.analyzeBtn, (!dish || loading) && styles.analyzeBtnDisabled]} 
+              onPress={handleCheck} 
+              disabled={!dish || loading}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.analyzeBtnText}>
+                {loading ? '分析中...' : '分析'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          
+          {error && (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+          
+          {loading && (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator color="#48BB78" size="large" />
+              <Text style={styles.loadingText}>AI正在分析中...</Text>
             </View>
           )}
         </View>
-      )}
+
+        {result && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>AI分析结果</Text>
+            <View style={styles.resultContainer}>
+              <View style={styles.analysisContainer}>
+                <Text style={styles.analysisText}>{result.analysis}</Text>
+              </View>
+              
+              {result.suggest && (
+                <View style={styles.suggestContainer}>
+                  <Text style={styles.suggestLabel}>可替代食物建议：</Text>
+                  <Text style={styles.suggestText}>{result.suggest}</Text>
+                </View>
+              )}
+              
+              {result.quote && (
+                <View style={styles.quoteContainer}>
+                  <Text style={styles.quoteText}>"{result.quote}"</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
+      </View>
     </ScrollView>
   );
 }
@@ -78,99 +128,170 @@ export default function CanIEat({ user }) {
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: '#f3f4f6',
-    padding: 24,
-    paddingTop: 48,
+    backgroundColor: '#F7FAFC',
+  },
+  contentContainer: {
+    padding: 20,
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+  },
+  headerSection: {
     alignItems: 'center',
+    marginBottom: 32,
+    paddingVertical: 20,
+  },
+  headerIcon: {
+    fontSize: 48,
+    marginBottom: 12,
   },
   title: {
     fontSize: 28,
-    fontWeight: 'bold',
-    color: '#22c55e',
-    marginBottom: 12,
+    fontWeight: '700',
+    color: '#2D3748',
+    marginBottom: 8,
     textAlign: 'center',
   },
-  desc: {
+  subtitle: {
+    fontSize: 16,
+    color: '#718096',
+    textAlign: 'center',
+  },
+  section: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#2D3748',
+    marginBottom: 16,
+  },
+  description: {
     fontSize: 15,
-    color: '#374151',
-    marginBottom: 18,
+    color: '#4A5568',
+    marginBottom: 20,
+    lineHeight: 22,
     textAlign: 'center',
   },
-  inputRow: {
+  inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
     marginBottom: 16,
-    width: '100%',
   },
   input: {
     flex: 1,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#fff',
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    backgroundColor: '#FFFFFF',
     fontSize: 16,
-    marginRight: 8,
+    color: '#2D3748',
   },
-  button: {
-    backgroundColor: '#22c55e',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 8,
+  analyzeBtn: {
+    backgroundColor: '#48BB78',
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+    borderRadius: 12,
+    shadowColor: '#48BB78',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
-  buttonDisabled: {
-    backgroundColor: '#a7f3d0',
+  analyzeBtnDisabled: {
+    backgroundColor: '#A0AEC0',
+    shadowOpacity: 0.1,
   },
-  buttonText: {
-    color: '#fff',
-    fontWeight: 'bold',
+  analyzeBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
     fontSize: 16,
   },
-  error: {
-    color: '#ef4444',
-    marginBottom: 8,
-    fontWeight: 'bold',
+  errorContainer: {
+    backgroundColor: '#FED7D7',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FEB2B2',
+  },
+  errorText: {
+    color: '#C53030',
+    fontWeight: '600',
+    fontSize: 14,
     textAlign: 'center',
   },
-  resultBox: {
-    backgroundColor: '#f1f5f9',
+  loadingContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  loadingText: {
+    color: '#718096',
+    fontSize: 14,
+    marginTop: 12,
+  },
+  resultContainer: {
+    gap: 16,
+  },
+  analysisContainer: {
+    backgroundColor: '#F0FFF4',
     borderRadius: 16,
-    padding: 18,
-    marginTop: 16,
-    width: '100%',
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#C6F6D5',
   },
-  resultTitle: {
-    fontWeight: 'bold',
-    fontSize: 18,
-    marginBottom: 8,
-    color: '#22c55e',
-  },
-  analysis: {
-    color: '#374151',
+  analysisText: {
+    color: '#2F855A',
     fontSize: 16,
+    lineHeight: 24,
+    fontWeight: '500',
+  },
+  suggestContainer: {
+    backgroundColor: '#FEF5E7',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+  },
+  suggestLabel: {
+    color: '#C05621',
+    fontSize: 14,
+    fontWeight: '600',
     marginBottom: 8,
+  },
+  suggestText: {
+    color: '#C05621',
+    fontSize: 15,
     lineHeight: 22,
   },
-  suggest: {
-    color: '#15803d',
-    fontSize: 15,
-    marginTop: 4,
-    marginBottom: 4,
-  },
-  quoteBox: {
-    marginTop: 12,
+  quoteContainer: {
+    backgroundColor: '#E6FFFA',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#B2F5EA',
     alignItems: 'center',
   },
-  quote: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#22c55e',
+  quoteText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#319795',
     textAlign: 'center',
-    lineHeight: 30,
+    lineHeight: 26,
+    fontStyle: 'italic',
   },
 }); 

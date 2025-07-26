@@ -396,11 +396,6 @@ export default function GoalScreen(props) {
         ) : aiGoal ? (
             <View style={styles.nutritionGrid}>
               <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>热量</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.calories || '--'}</Text>
-                <Text style={styles.nutritionUnit}>kcal</Text>
-              </View>
-              <View style={styles.nutritionItem}>
                 <Text style={styles.nutritionLabel}>蛋白质</Text>
                 <Text style={styles.nutritionValue}>{aiGoal.protein || '--'}</Text>
                 <Text style={styles.nutritionUnit}>g</Text>
@@ -414,6 +409,11 @@ export default function GoalScreen(props) {
                 <Text style={styles.nutritionLabel}>碳水</Text>
                 <Text style={styles.nutritionValue}>{aiGoal.carbs || '--'}</Text>
                 <Text style={styles.nutritionUnit}>g</Text>
+              </View>
+              <View style={styles.nutritionItem}>
+                <Text style={styles.nutritionLabel}>热量</Text>
+                <Text style={styles.nutritionValue}>{aiGoal.calories || '--'}</Text>
+                <Text style={styles.nutritionUnit}>kcal</Text>
               </View>
             </View>
           ) : (

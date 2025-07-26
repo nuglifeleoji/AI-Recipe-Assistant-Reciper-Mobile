@@ -386,88 +386,73 @@ export default function GoalScreen(props) {
         </View>
 
         <View style={styles.section}>
-          <View style={styles.aiGoalHeader}>
+          <View style={styles.aiGoalHeaderRowAligned}>
+            <Text style={styles.sectionTitle}>每日摄入量</Text>
             <TouchableOpacity 
-              style={[styles.aiBtn, aiGoalLoading && styles.aiBtnDisabled]} 
+              style={[styles.aiGoalBtnSmall, aiGoalLoading && styles.aiGoalBtnDisabled]} 
               onPress={handleGenerateClick} 
               disabled={aiGoalLoading}
               activeOpacity={0.8}
             >
-              <Text style={styles.aiBtnText}>
-                {aiGoalLoading ? '生成中...' : '生成AI目标'}
+              <Text style={styles.aiGoalBtnTextSmall}>
+                {aiGoalLoading ? '生成中...' : '生成目标'}
               </Text>
-        </TouchableOpacity>
-            <Text style={styles.grayText}>根据最新画像信息生成</Text>
+            </TouchableOpacity>
           </View>
-          
-          {infoAlert ? (
-            <View style={styles.alertContainer}>
-              <Text style={styles.infoAlert}>{infoAlert}</Text>
+          <View style={styles.aiGoalList}>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>热量</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.calories)}
+                onChangeText={v => setAIGoal(g => ({ ...g, calories: v.replace(/[^\d]/g, '') }))}
+                placeholder="kcal"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>kcal</Text>
             </View>
-          ) : null}
-      </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>AI推荐每日摄入量</Text>
-        {aiGoalLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator color="#4299E1" size="large" />
-              <Text style={styles.loadingText}>AI正在为您计算最佳摄入量...</Text>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>蛋白质</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.protein)}
+                onChangeText={v => setAIGoal(g => ({ ...g, protein: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
             </View>
-        ) : aiGoal ? (
-            <View style={styles.nutritionGrid}>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>热量</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.calories || '--'}</Text>
-                <Text style={styles.nutritionUnit}>kcal</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>蛋白质</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.protein || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>脂肪</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.fat || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
-              <View style={styles.nutritionItem}>
-                <Text style={styles.nutritionLabel}>碳水</Text>
-                <Text style={styles.nutritionValue}>{aiGoal.carbs || '--'}</Text>
-                <Text style={styles.nutritionUnit}>g</Text>
-              </View>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>脂肪</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.fat)}
+                onChangeText={v => setAIGoal(g => ({ ...g, fat: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
             </View>
-          ) : (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>请完善个人信息后保存，AI会自动生成每日摄入量</Text>
+            <View style={styles.aiGoalRow}>
+              <Text style={styles.aiGoalLabel}>碳水</Text>
+              <TextInput
+                style={styles.aiGoalInput}
+                keyboardType="numeric"
+                value={String(aiGoal.carbs)}
+                onChangeText={v => setAIGoal(g => ({ ...g, carbs: v.replace(/[^\d]/g, '') }))}
+                placeholder="g"
+                placeholderTextColor="#A0AEC0"
+              />
+              <Text style={styles.aiGoalInputUnit}>g</Text>
+            </View>
           </View>
-          )}
-      </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>热量目标设置</Text>
-          <View style={styles.goalInputContainer}>
-            <Text style={styles.goalLabel}>每日热量目标：</Text>
-        <TextInput
-              style={styles.goalInput}
-          keyboardType="numeric"
-          value={calorieGoal}
-          onChangeText={setCalorieGoal}
-          placeholder="kcal"
-              placeholderTextColor="#A0AEC0"
-            />
-            <TouchableOpacity 
-              style={styles.saveBtn} 
-              onPress={handleGoalSave}
-              activeOpacity={0.8}
-            >
-          <Text style={styles.saveBtnText}>保存</Text>
-        </TouchableOpacity>
-          </View>
-          {calorieGoal && (
-            <Text style={styles.grayText}>用于超标提醒和智能推荐</Text>
-          )}
-      </View>
+          <TouchableOpacity style={styles.aiGoalSaveBtn} onPress={() => setAIGoal({ ...aiGoal })} activeOpacity={0.8}>
+            <Text style={styles.aiGoalSaveBtnText}>保存</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>今日热量摄入</Text>
@@ -1317,5 +1302,115 @@ const styles = StyleSheet.create({
     color: '#718096',
     fontSize: 12,
     fontWeight: '600',
+  },
+  aiGoalList: {
+    width: '100%',
+  },
+  aiGoalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  aiGoalLabel: {
+    color: '#4A5568',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  aiGoalValue: {
+    color: '#2D3748',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  aiGoalHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  aiGoalBtn: {
+    backgroundColor: '#4299E1',
+    borderRadius: 16,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  aiGoalBtnDisabled: {
+    backgroundColor: '#A0AEC0',
+    shadowOpacity: 0.1,
+  },
+  aiGoalBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  aiGoalBtnSmall: {
+    backgroundColor: '#4299E1',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  aiGoalBtnTextSmall: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  aiGoalInput: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#FFFFFF',
+    fontSize: 16,
+    color: '#2D3748',
+    width: 80,
+    textAlign: 'center',
+  },
+  aiGoalInputUnit: {
+    color: '#718096',
+    fontSize: 14,
+    marginLeft: 4,
+  },
+  aiGoalSaveBtn: {
+    backgroundColor: '#4299E1',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 16,
+    shadowColor: '#4299E1',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  aiGoalSaveBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  aiGoalHeaderRowAligned: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
   },
 });

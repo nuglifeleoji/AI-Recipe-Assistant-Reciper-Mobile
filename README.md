@@ -115,12 +115,6 @@ node server.js
 - `eas.json`：EAS 构建配置，支持多环境（development/preview/production）
 - `server/server.js`：后端 API 服务入口
 
-## 常见问题
-
-- **iOS 构建失败**：请确保 Apple Developer 账号已激活并加入开发者团队
-- **依赖安装慢**：建议使用国内镜像源或科学上网
-- **后端连接失败**：请检查 MongoDB 服务是否启动
-
 ## 贡献
 
 欢迎提交 Issue 和 PR！

@@ -157,10 +157,14 @@ function authMiddleware(req, res, next) {
   const auth = req.headers.authorization;
   if (!auth || !auth.startsWith('Bearer ')) return res.status(401).json({ error: '未登录' });
   try {
-    const payload = jwt.verify(auth.slice(7), JWT_SECRET);
+    const token = auth.slice(7);
+    console.log('解析token:', token.substring(0, 20) + '...');
+    const payload = jwt.verify(token, JWT_SECRET);
+    console.log('token解析结果，用户ID:', payload.userId);
     req.userId = payload.userId;
     next();
-  } catch {
+  } catch (error) {
+    console.error('token验证失败:', error.message);
     res.status(401).json({ error: '登录已过期' });
   }
 }
@@ -581,47 +585,46 @@ app.post("/addFoodRecord", authMiddleware, async (req, res) => {
 // 获取用户统计数据API
 app.get("/getUserStats", authMiddleware, async (req, res) => {
   try {
-    console.log('获取用户统计数据，用户ID:', req.userId);
-    
-    // 先查询所有记录看看日期格式
-    const allRecords = await FoodRecord.find({ userId: req.userId });
-    console.log('用户所有记录:', allRecords.map(r => ({ date: r.date, dishName: r.dishName })));
-    
-    // 获取最近7天的记录
-    const dailyRecords = await FoodRecord.aggregate([
-      { $match: { userId: req.userId } },
-      { $group: {
-        _id: "$date",
-        totalCalories: { $sum: "$calories" },
-        totalProtein: { $sum: "$nutrition.protein" },
-        totalFat: { $sum: "$nutrition.fat" },
-        totalCarbs: { $sum: "$nutrition.carbs" }
-      }},
-      { $sort: { _id: 1 } },
-      { $limit: 7 }
-    ]);
-    
-    console.log('查询到的原始记录:', dailyRecords);
-    
-    // 格式化每日数据
-    const dailyStats = dailyRecords.map(record => ({
-      date: record._id,
-      calories: record.totalCalories
+    // 查找最近7天的饮食记录
+    const today = new Date();
+    const sevenDaysAgo = new Date(today);
+    sevenDaysAgo.setDate(today.getDate() - 6);
+    const sevenDaysAgoStr = sevenDaysAgo.toISOString().slice(0, 10);
+
+    // 只查最近7天的记录
+    const records = await FoodRecord.find({
+      userId: req.userId,
+      date: { $gte: sevenDaysAgoStr }
+    });
+
+    // 统计每日热量
+    const dailyMap = {};
+    records.forEach(r => {
+      if (!dailyMap[r.date]) {
+        dailyMap[r.date] = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+      }
+      dailyMap[r.date].calories += r.calories;
+      dailyMap[r.date].protein += r.nutrition?.protein || 0;
+      dailyMap[r.date].fat += r.nutrition?.fat || 0;
+      dailyMap[r.date].carbs += r.nutrition?.carbs || 0;
+    });
+    const dailyStats = Object.keys(dailyMap).sort().map(date => ({
+      date,
+      calories: dailyMap[date].calories,
+      protein: dailyMap[date].protein,
+      fat: dailyMap[date].fat,
+      carbs: dailyMap[date].carbs
     }));
-    
-    console.log('格式化后的每日数据:', dailyStats);
-    
-    // 计算本周总数据
-    const weekStats = dailyRecords.reduce((acc, record) => {
-      acc.calories += record.totalCalories;
-      acc.protein += record.totalProtein;
-      acc.fat += record.totalFat;
-      acc.carbs += record.totalCarbs;
+
+    // 统计本周营养素
+    const weekStats = records.reduce((acc, r) => {
+      acc.calories += r.calories;
+      acc.protein += r.nutrition?.protein || 0;
+      acc.fat += r.nutrition?.fat || 0;
+      acc.carbs += r.nutrition?.carbs || 0;
       return acc;
     }, { calories: 0, protein: 0, fat: 0, carbs: 0 });
-    
-    console.log('周统计数据:', weekStats);
-    
+
     res.json({
       success: true,
       dailyStats,
@@ -629,9 +632,9 @@ app.get("/getUserStats", authMiddleware, async (req, res) => {
     });
   } catch (error) {
     console.error('获取统计数据错误:', error);
-    res.status(500).json({ 
-      success: false, 
-      error: "获取统计数据失败" 
+    res.status(500).json({
+      success: false,
+      error: "获取统计数据失败"
     });
   }
 });
@@ -639,6 +642,7 @@ app.get("/getUserStats", authMiddleware, async (req, res) => {
 // 获取用户饮食记录列表API
 app.get("/getFoodRecords", authMiddleware, async (req, res) => {
   try {
+    // 回退：直接用字符串 userId
     console.log('获取用户饮食记录，用户ID:', req.userId);
     
     const records = await FoodRecord.find({ userId: req.userId })

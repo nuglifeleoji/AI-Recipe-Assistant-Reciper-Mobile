@@ -12,7 +12,7 @@ export default function GoalScreen(props) {
   const [aiGoal, setAIGoal] = useState({ calories: 2200, protein: 120, fat: 60, carbs: 300 });
   const [calorieGoal, setCalorieGoal] = useState('2200');
   const [overGoal, setOverGoal] = useState(false);
-  const [todayCalories, setTodayCalories] = useState(1800);
+  const [todayCalories, setTodayCalories] = useState(0);
   const [todayStats, setTodayStats] = useState({ protein: 80, fat: 40, carbs: 200 });
   
   // 动画值
@@ -22,7 +22,6 @@ export default function GoalScreen(props) {
   
   const [weekStats, setWeekStats] = useState({ protein: 500, fat: 250, carbs: 1400, calories: 14000 });
   const [targetIntake, setTargetIntake] = useState({ protein: 120, fat: 60, carbs: 300, targetCalories: 2200 });
-  const [favorites, setFavorites] = useState(['番茄炒蛋', '水煮鱼', '牛肉面']);
   const [dishName, setDishName] = useState('');
   const [autoInfo, setAutoInfo] = useState(null);
   const [error, setError] = useState('');
@@ -73,6 +72,7 @@ export default function GoalScreen(props) {
     try {
       setStatDataLoading(true);
       const token = await AsyncStorage.getItem('token');
+      console.log('fetchUserStats 当前token:', token);
       if (!token) {
         console.log('用户未登录，使用默认数据');
         return;
@@ -99,6 +99,26 @@ export default function GoalScreen(props) {
           console.log('设置周统计数据:', data.weekStats);
           setWeekStats(data.weekStats);
         }
+        
+        // 计算今日数据
+        const today = new Date().toISOString().slice(0, 10);
+        const todayRecords = data.dailyStats?.find(day => day.date === today);
+        if (todayRecords) {
+          // 从今日记录中提取营养素数据
+          const todayNutrition = {
+            carbs: todayRecords.carbs || 0,
+            fat: todayRecords.fat || 0,
+            protein: todayRecords.protein || 0
+          };
+          setTodayStats(todayNutrition);
+          setTodayCalories(todayRecords.calories || 0);
+          console.log('设置今日数据:', todayNutrition, '热量:', todayRecords.calories);
+        } else {
+          // 如果没有今日数据，设为0
+          setTodayStats({ carbs: 0, fat: 0, protein: 0 });
+          setTodayCalories(0);
+          console.log('今日无数据，设为0');
+        }
       } else {
         console.log('获取统计数据失败，使用默认数据');
       }
@@ -114,6 +134,7 @@ export default function GoalScreen(props) {
     try {
       setRecordsLoading(true);
       const token = await AsyncStorage.getItem('token');
+      console.log('fetchFoodRecords 当前token:', token);
       if (!token) {
         console.log('用户未登录，无法获取饮食记录');
         return;
@@ -196,9 +217,9 @@ export default function GoalScreen(props) {
 
   // 更新小球动画
   useEffect(() => {
-    const carbTargetScale = getBallScale(todayStats.carbs, targetIntake.carbs);
-    const fatTargetScale = getBallScale(todayStats.fat, targetIntake.fat);
-    const proteinTargetScale = getBallScale(todayStats.protein, targetIntake.protein);
+    const carbTargetScale = getBallScale(todayStats.carbs, aiGoal.carbs);
+    const fatTargetScale = getBallScale(todayStats.fat, aiGoal.fat);
+    const proteinTargetScale = getBallScale(todayStats.protein, aiGoal.protein);
 
     // 缩放动画
     Animated.parallel([
@@ -221,7 +242,7 @@ export default function GoalScreen(props) {
         friction: 8,
       }),
     ]).start();
-  }, [todayStats, targetIntake]);
+  }, [todayStats, aiGoal]);
 
   // 组件加载时获取统计数据
   useEffect(() => {
@@ -506,28 +527,9 @@ export default function GoalScreen(props) {
             </View>
           </View>
           {calorieGoal && (
-            <Text style={styles.targetText}>目标 {calorieGoal} kcal</Text>
+            <Text style={styles.targetText}>今日 {todayCalories} / 目标 {aiGoal.calories} kcal</Text>
           )}
         </View>
-
-      {favorites.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>猜你喜欢</Text>
-            <View style={styles.favoritesContainer}>
-            {favorites.map((name, idx) => (
-                <View 
-                  key={name} 
-                  style={[
-                    styles.favoriteItem, 
-                    { backgroundColor: getColor(idx) }
-                  ]}
-                >
-                  <Text style={styles.favoriteText}>{name}</Text>
-                </View>
-            ))}
-          </View>
-        </View>
-      )}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>添加饮食记录</Text>
@@ -662,23 +664,51 @@ export default function GoalScreen(props) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>本周三大营养素摄入 vs 目标</Text>
+          <Text style={styles.sectionTitle}>本周三大营养素摄入</Text>
           <View style={styles.chartContainer}>
         <BarChart
           data={{
-            labels: ['蛋白质', '脂肪', '碳水', '热量'],
+            labels: ['蛋白质', '脂肪', '碳水'],
             datasets: [
-              { data: [weekStats.protein, weekStats.fat, weekStats.carbs, weekStats.calories] },
-              { data: [targetIntake.protein * 7, targetIntake.fat * 7, targetIntake.carbs * 7, targetIntake.targetCalories * 7] }
-            ],
-            legend: ['实际', '目标']
+              { data: [weekStats.protein, weekStats.fat, weekStats.carbs] }
+            ]
           }}
           width={screenWidth}
           height={220}
-          yAxisSuffix="g"
-          chartConfig={chartConfig}
-              style={styles.chart}
+          chartConfig={{
+            ...chartConfig,
+            propsForBackgroundLines: {
+              strokeDasharray: [5, 5],
+              stroke: '#E2E8F0',
+              strokeWidth: 1,
+            },
+            propsForLabels: {
+              fontSize: 12,
+            },
+            formatYLabel: (value) => `${Math.round(value)}g`,
+          }}
+          style={styles.chart}
+          fromZero
+          showBarTops
+          showValuesOnTopOfBars
+          withHorizontalLabels
+          withVerticalLabels
+          withInnerLines
+          withDots={false}
+          segments={4}
+          horizontalLines={[
+            { value: aiGoal.protein, color: '#4299E1', strokeWidth: 2, strokeDasharray: [5, 5] },
+            { value: aiGoal.fat, color: '#F6AD55', strokeWidth: 2, strokeDasharray: [5, 5] },
+            { value: aiGoal.carbs, color: '#48BB78', strokeWidth: 2, strokeDasharray: [5, 5] }
+          ]}
         />
+        <View style={styles.targetLinesContainer}>
+          <Text style={styles.targetLineText}>
+            目标线：<Text style={{color: '#4299E1'}}>蛋白质 {aiGoal.protein}g</Text> | 
+            <Text style={{color: '#F6AD55'}}> 脂肪 {aiGoal.fat}g</Text> | 
+            <Text style={{color: '#48BB78'}}> 碳水 {aiGoal.carbs}g</Text>
+          </Text>
+        </View>
       </View>
         </View>
 
@@ -697,19 +727,19 @@ export default function GoalScreen(props) {
               {goal.targetWeight ? ` 目标体重：${goal.targetWeight}kg` : ''}
             </Text>
             <Text style={styles.analysisText}>
-              {weekStats.calories > targetIntake.targetCalories * 7 
+              {weekStats.calories > aiGoal.calories * 7 
                 ? '本周热量摄入高于目标，建议减少主食和高脂肪食物摄入。' 
                 : '本周热量摄入达标，继续保持！'
               }
             </Text>
             <Text style={styles.analysisText}>
-              蛋白质摄入{weekStats.protein < targetIntake.protein * 7 
+              蛋白质摄入{weekStats.protein < aiGoal.protein * 7 
                 ? '偏低，建议多吃高蛋白食物如鸡蛋、鱼肉、豆制品。' 
                 : '充足，继续保持！'
               }
             </Text>
             <Text style={styles.analysisText}>
-              {Array.isArray(profile.goalTags) && profile.goalTags.includes('减重') && weekStats.fat > targetIntake.fat * 7 
+              {Array.isArray(profile.goalTags) && profile.goalTags.includes('减重') && weekStats.fat > aiGoal.fat * 7 
                 ? '你在减重，建议减少高脂肪食物摄入。' 
                 : ''
               }
@@ -1116,21 +1146,6 @@ const styles = StyleSheet.create({
     color: '#48BB78',
     fontWeight: '600',
   },
-  favoritesContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  favoriteItem: {
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  favoriteText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-  },
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1293,5 +1308,14 @@ const styles = StyleSheet.create({
     color: '#4A5568',
     fontSize: 14,
     lineHeight: 20,
+  },
+  targetLinesContainer: {
+    marginTop: 10,
+    alignItems: 'center',
+  },
+  targetLineText: {
+    color: '#718096',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

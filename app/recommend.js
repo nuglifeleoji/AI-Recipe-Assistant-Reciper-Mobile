@@ -3,15 +3,16 @@ import * as Haptics from 'expo-haptics';
 import React, { useRef, useState } from 'react';
 import { Animated, Dimensions, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = __DEV__ ? 'http://localhost:3001' : 'https://your-production-api.com';
 const { width: screenWidth } = Dimensions.get('window');
 
-// AI生成动画组件
+// AI Recipe Generation Loading Animation Component
 function MagicLoadingAnimation() {
   const spinValue = useRef(new Animated.Value(0)).current;
   const scaleValue = useRef(new Animated.Value(1)).current;
 
   React.useEffect(() => {
+    // Create continuous rotation and scaling animation
     Animated.loop(
       Animated.sequence([
         Animated.timing(spinValue, {
@@ -38,12 +39,13 @@ function MagicLoadingAnimation() {
     outputRange: ['0deg', '360deg'],
   });
 
+  // Inspirational quotes about food and cooking
   const quotes = [
-    "美食是生活的艺术，每一道菜都是爱的表达",
-    "烹饪是一门科学，更是一门艺术",
-    "好的食材是美味的基础，用心烹饪是美味的灵魂",
-    "食物不仅是营养，更是文化的传承",
-    "每一餐都是对生活的热爱"
+    "美食是生活的艺术，每一道菜都是爱的表达", // Food is the art of life, every dish is an expression of love
+    "烹饪是一门科学，更是一门艺术", // Cooking is a science, and even more an art
+    "好的食材是美味的基础，用心烹饪是美味的灵魂", // Good ingredients are the foundation of deliciousness, cooking with heart is its soul
+    "食物不仅是营养，更是文化的传承", // Food is not only nutrition, but also cultural heritage
+    "每一餐都是对生活的热爱" // Every meal is a love for life
   ];
 
   const randomQuote = quotes[Math.floor(Math.random() * quotes.length)];
@@ -66,27 +68,28 @@ function MagicLoadingAnimation() {
   );
 }
 
-// 外卖推荐模态框
+// Takeout Recommendation Modal Component
 function TakeoutModal({ visible, onClose }) {
   if (!visible) return null;
 
+  // Mock restaurant data for demonstration
   const mockRestaurants = [
     {
-      name: "川味小馆",
-      address: "美食街88号",
+      name: "川味小馆", // Sichuan Restaurant
+      address: "美食街88号", // Food Street No.88
       distance: "0.8km",
       dishes: [
-        { name: "水煮鱼", tags: ["川菜", "辣", "高蛋白"], desc: "麻辣鲜香，鱼肉嫩滑" },
-        { name: "宫保鸡丁", tags: ["川菜", "高蛋白"], desc: "经典川味，酸甜微辣" },
+        { name: "水煮鱼", tags: ["川菜", "辣", "高蛋白"], desc: "麻辣鲜香，鱼肉嫩滑" }, // Boiled fish - spicy and tender
+        { name: "宫保鸡丁", tags: ["川菜", "高蛋白"], desc: "经典川味，酸甜微辣" }, // Kung Pao Chicken - classic Sichuan flavor
       ]
     },
     {
-      name: "健康轻食店",
-      address: "健康路66号",
+      name: "健康轻食店", // Healthy Light Meals
+      address: "健康路66号", // Health Road No.66
       distance: "1.2km",
       dishes: [
-        { name: "鸡胸肉沙拉", tags: ["低脂", "高蛋白", "沙拉"], desc: "低脂高蛋白，适合减脂" },
-        { name: "藜麦牛油果碗", tags: ["均衡", "高纤维"], desc: "营养均衡，口感丰富" },
+        { name: "鸡胸肉沙拉", tags: ["低脂", "高蛋白", "沙拉"], desc: "低脂高蛋白，适合减脂" }, // Chicken breast salad - low fat, high protein
+        { name: "藜麦牛油果碗", tags: ["均衡", "高纤维"], desc: "营养均衡，口感丰富" }, // Quinoa avocado bowl - balanced nutrition
       ]
     },
   ];
@@ -138,19 +141,22 @@ function TakeoutModal({ visible, onClose }) {
   );
 }
 
+// Main Recipe Recommendation Screen Component
 export default function RecommendScreen() {
-  const [ingredients, setIngredients] = useState('');
-  const [autoRecommend, setAutoRecommend] = useState(false);
-  const [lastIngredients, setLastIngredients] = useState('');
-  const [specialRequirement, setSpecialRequirement] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [recipes, setRecipes] = useState([]);
-  const [showTakeoutModal, setShowTakeoutModal] = useState(false);
-  const [selectedRecipe, setSelectedRecipe] = useState(null);
-  const [detailTab, setDetailTab] = useState('cook');
-  const [error, setError] = useState('');
-  const [recommendationReason, setRecommendationReason] = useState('');
+  // State management for recipe recommendation functionality
+  const [ingredients, setIngredients] = useState(''); // User input ingredients
+  const [autoRecommend, setAutoRecommend] = useState(false); // Toggle for auto-recommendation mode
+  const [lastIngredients, setLastIngredients] = useState(''); // Store previous ingredients when toggling
+  const [specialRequirement, setSpecialRequirement] = useState(''); // User's special dietary requirements
+  const [loading, setLoading] = useState(false); // Loading state for API calls
+  const [recipes, setRecipes] = useState([]); // Generated recipe recommendations
+  const [showTakeoutModal, setShowTakeoutModal] = useState(false); // Takeout modal visibility
+  const [selectedRecipe, setSelectedRecipe] = useState(null); // Currently selected recipe for detail view
+  const [detailTab, setDetailTab] = useState('cook'); // Active tab in recipe detail view
+  const [error, setError] = useState(''); // Error message display
+  const [recommendationReason, setRecommendationReason] = useState(''); // AI explanation for recommendations
 
+  // Toggle between manual ingredient input and auto-recommendation mode
   const handleToggle = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (!autoRecommend) {
@@ -163,6 +169,7 @@ export default function RecommendScreen() {
     }
   };
 
+  // Submit recipe generation request to backend API
   const handleSubmit = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setError('');
@@ -170,9 +177,10 @@ export default function RecommendScreen() {
     setSelectedRecipe(null);
     
     try {
+      // Get authentication token from local storage
       const token = await AsyncStorage.getItem('token');
       if (!token) {
-        setError('请先登录');
+        setError('Please login first');
         setLoading(false);
         return;
       }
@@ -182,9 +190,10 @@ export default function RecommendScreen() {
         'Authorization': `Bearer ${token}`
       };
 
+      // Prepare request body based on mode (manual ingredients vs auto-recommendation)
       const requestBody = {
         ingredients: autoRecommend ? [] : ingredients.split(/[，,\s]+/).filter(Boolean),
-        specialRequirement: specialRequirement || (autoRecommend ? '推荐一些营养均衡的家常菜' : '')
+        specialRequirement: specialRequirement || (autoRecommend ? 'Recommend some nutritionally balanced home-style dishes' : '')
       };
 
       const response = await fetch(`${API_BASE}/generateRecipe`, {
@@ -194,7 +203,7 @@ export default function RecommendScreen() {
       });
       
       if (response.status === 401) {
-        setError('登录已过期，请重新登录');
+        setError('Login expired, please login again');
         setLoading(false);
         return;
       }
@@ -202,20 +211,21 @@ export default function RecommendScreen() {
       if (response.ok) {
         const data = await response.json();
         setRecipes(data.recipes || []);
-        setRecommendationReason(data.recommendation_reason || data.raw || '营养均衡，口感丰富！');
+        setRecommendationReason(data.recommendation_reason || data.raw || 'Nutritionally balanced with great taste!');
       } else {
         const errorData = await response.json();
-        setError(errorData.error || '生成食谱失败');
+        setError(errorData.error || 'Recipe generation failed');
       }
     } catch (error) {
       console.error('Error:', error);
-      setError('网络请求失败，请检查网络连接');
+      setError('Network request failed, please check your connection');
     } finally {
       setLoading(false);
       setSpecialRequirement('');
     }
   };
 
+  // Render detailed recipe view with cooking instructions and ingredients
   const renderRecipeDetail = (recipe) => {
     const hasIngredients = recipe.needed_ingredients && recipe.needed_ingredients.length > 0;
     
@@ -230,7 +240,7 @@ export default function RecommendScreen() {
           }}
           activeOpacity={0.8}
         >
-          <Text style={styles.backButtonText}>← 返回推荐列表</Text>
+          <Text style={styles.backButtonText}>← Back to Recommendations</Text>
         </TouchableOpacity>
         
         <Text style={styles.recipeDetailTitle}>🍲 {recipe.title || recipe.name}</Text>

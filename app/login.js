@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = __DEV__ ? 'http://localhost:3001' : 'https://your-production-api.com';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');

@@ -3,17 +3,19 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
-const API_BASE = 'http://30.201.212.95:3001';
+const API_BASE = __DEV__ ? 'http://localhost:3001' : 'https://your-production-api.com';
 
+// Food Safety Analysis Screen - AI-powered dietary recommendation system
 export default function CanIEat({ user }) {
-  const [dish, setDish] = useState('');
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [userProfile, setUserProfile] = useState({});
+  // State management for food analysis functionality
+  const [dish, setDish] = useState(''); // User input food/dish name
+  const [result, setResult] = useState(null); // AI analysis result
+  const [loading, setLoading] = useState(false); // Loading state for API call
+  const [error, setError] = useState(''); // Error message display
+  const [userProfile, setUserProfile] = useState({}); // User's dietary profile from local storage
 
   useEffect(() => {
-    // 获取画像页信息
+    // Load user profile information from local storage
     AsyncStorage.getItem('userProfile').then(profile => {
       try {
         setUserProfile(profile ? JSON.parse(profile) : {});
@@ -23,6 +25,7 @@ export default function CanIEat({ user }) {
     });
   }, []);
 
+  // Handle food safety analysis request
   const handleCheck = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setLoading(true); 
@@ -31,6 +34,7 @@ export default function CanIEat({ user }) {
     Keyboard.dismiss();
     
     try {
+      // Get authentication token and make API request
       const token = await AsyncStorage.getItem('token');
       const res = await fetch(`${API_BASE}/canieat`, {
         method: 'POST',
@@ -41,7 +45,7 @@ export default function CanIEat({ user }) {
       if (data.error) setError(data.error);
       else setResult(data);
     } catch (e) {
-      setError('请求失败，请检查后端服务');
+      setError('Request failed, please check backend service');
     }
     setLoading(false);
   };
@@ -292,4 +296,4 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     fontStyle: 'italic',
   },
-}); 
+});
